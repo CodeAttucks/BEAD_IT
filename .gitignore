@@ -14,7 +14,7 @@ node_modules/
 out/
 dist/
 coverage/
-*.tsbuildinfo
+.tsbuildinfo
 .vercel/
 
 # Python / FastAPI
@@ -26,15 +26,15 @@ venv/
 .ruff_cache/
 
 # Local Databases
-*.db
-*.sqlite
-*.sqlite3
+.db
+.sqlite
+.sqlite3
 
 # Terraform / Infrastructure
 .terraform/
-*.tfstate
-*.tfstate.
-*.tfvars
+.tfstate
+.tfstate.
+.tfvars
 !example.tfvars
 crash.log
 
@@ -54,7 +54,7 @@ checkpoints/
 
 # Application Monitoring
 logs/
-*.log
+.log
 
 # IDE and Operating System
 .vscode/
