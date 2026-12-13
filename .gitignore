@@ -1,12 +1,12 @@
 BEAD_IT - Environment and Secrets
 .env
-.env.*
+.env.
 !.env.example
 secrets/
 credentials/
-*.pem
-*.key
-*.pfx
+.pem
+.key
+.pfx
 
 # Next.js / React / TypeScript
 node_modules/
@@ -33,7 +33,7 @@ venv/
 # Terraform / Infrastructure
 .terraform/
 *.tfstate
-*.tfstate.*
+*.tfstate.
 *.tfvars
 !example.tfvars
 crash.log
