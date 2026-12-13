@@ -1,7 +1,7 @@
 BEAD_IT - Environment and Secrets
 .env
 .env.
-!.env.example
+.env.example
 secrets/
 credentials/
 .pem
@@ -35,7 +35,7 @@ venv/
 .tfstate
 .tfstate.
 .tfvars
-!example.tfvars
+example.tfvars
 crash.log
 
 # Sensitive Program Data
