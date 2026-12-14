@@ -10,10 +10,12 @@ from sqlalchemy.orm import Session
 from bead_api.config import settings
 from bead_api.database import get_tenant_session
 from bead_api.models import AuditEvent, Project, Recommendation
+from bead_api.request_limits import RequestBodyLimitMiddleware
 from bead_api.security import Actor, get_current_actor, require_roles
 
 
 app = FastAPI(title=settings.app_name, version="0.2.0")
+app.add_middleware(RequestBodyLimitMiddleware)
 
 
 class ProjectCreate(BaseModel):
