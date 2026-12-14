@@ -44,6 +44,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install locked frontend dependencies
+        run: |
+          node --version
+          npm --version
+          npm ci
+
+      - name: Build frontend dashboard
+        run: npm run build
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -66,7 +75,9 @@ jobs:
             -c "GRANT USAGE ON SCHEMA public TO beadit_app;" \
             -c "GRANT SELECT, INSERT ON projects TO beadit_app;" \
             -c "GRANT SELECT, INSERT, UPDATE ON recommendations TO beadit_app;" \
-            -c "GRANT SELECT, INSERT ON audit_events TO beadit_app;"
+            -c "GRANT SELECT, INSERT ON audit_events TO beadit_app;" \
+            -c "GRANT SELECT, INSERT ON portfolios, programs, work_items, schedule_dependencies, budget_records, contractors, raid_items TO beadit_app;" \
+            -c "GRANT SELECT, INSERT, UPDATE ON change_requests, contractor_performance, contractor_invoices, executive_escalations, kpi_values TO beadit_app;"
 
       - name: Verify application test files
         working-directory: ${{ github.workspace }}

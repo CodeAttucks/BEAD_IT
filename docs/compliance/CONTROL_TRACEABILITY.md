@@ -5,6 +5,10 @@ This register is a readiness baseline, not evidence of FedRAMP compliance or aut
 | Control | Implementation | Evidence source | Verification status |
 |---|---|---|---|
 | AC-3 Access Enforcement | OIDC role checks and PostgreSQL tenant RLS | `tests/test_tenant_api.py`; CI run 49220341562 | Verified for this slice |
+| AC-3 Access Enforcement — Phase 2 | Role-scoped Executive API and RLS on all new tenant tables | `tests/test_tenant_api.py`; `tests/test_executive.py` | Implemented; CI evidence pending |
+| AC-6 Least Privilege — Phase 2 | Writer/export roles restricted by server-side dependency checks | FastAPI Phase 2 endpoints | Implemented; authorization tests pending CI |
+| AU-2/AU-12 Audit Events — Phase 2 | Consequential portfolio, schedule, budget, change, RAID, contractor, escalation, KPI, and export actions append audit events | `0002_executive_command_center.py`; application audit helper | Implemented; migration and integration evidence pending CI |
+| AC-3 Tenant Composite Ownership — Phase 2 | Tenant/project composite foreign keys protect change, RAID, invoice, escalation, and KPI records | `0002_executive_command_center.py`; ORM foreign-key constraints; integration tests | Implemented; CI evidence pending |
 | AC-5 Separation of Duties | Pull request review and CODEOWNERS | Branch protection and review history | Not enforced; private-repo plan limitation |
 | AC-6 Least Privilege | Workflow permissions, exact SHA action allowlist, and role design | Workflow YAML and repository settings | Partial; verified SHA allowlist active |
 | AU-2/AU-12 Audit Events | Tenant-scoped immutable application events | `audit_events` migration and CI integration tests | Verified for this slice; retention/operations pending |

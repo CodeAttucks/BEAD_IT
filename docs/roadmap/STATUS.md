@@ -1,9 +1,9 @@
 # BEAD_IT Development Status
 
 Updated: 2026-12-14
-Current branch: `codeattucks-fix-codeql-workflow`
+Current branch: `feature/executive-dashboard`
 Target: `develop`
-Release: `v0.2.0` (in progress; not released)
+Release: `v0.3.0` (Phase 2 implementation pending product-owner approval)
 
 ## Phase 0 — Secure engineering baseline
 
