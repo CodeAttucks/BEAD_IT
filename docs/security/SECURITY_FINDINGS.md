@@ -37,6 +37,15 @@ when available and bounded streaming reads otherwise. Regression tests verify
 413 responses for both declared oversized and streamed oversized bodies before
 authentication. The full suite passed in PR CI run `49391976253`.
 
+### SEC-011 - Unknown JWT key IDs could trigger repeated JWKS fetches (resolved)
+
+The verifier now rejects missing or unsupported JWT headers before JWKS access,
+uses PyJWT's bounded JWKS-set cache, and rate-limits forced refreshes for unknown
+key IDs to one per five seconds per verifier. Unknown keys are rejected as
+unauthorized after the bounded lookup. A regression test verifies that distinct
+unknown key IDs cause at most one forced refresh during the interval; the full
+OIDC suite passed in PR CI run `49393735896`.
+
 ## High
 
 ### SEC-002 - Native secret scanning is disabled
@@ -93,9 +102,9 @@ FedRAMP control assessment remain future work.
 
 ## Current CI evidence
 
-- Unit and PostgreSQL integration tests: 43 passed, 0 skipped, 1 warning (run
-  `49391976253`).
+- Unit and PostgreSQL integration tests: 44 passed, 0 skipped, 1 warning (run
+  `49393735896`).
 - Security Gate: secret detection passed, Bandit reported no issues, dependency
-  audit reported no known vulnerabilities, and 43 tests passed (run
-  `49391976287`).
-- CodeQL: Actions and Python analyses passed (run `49391968482`).
+  audit reported no known vulnerabilities, and 44 tests passed (run
+  `49393735943`).
+- CodeQL: Actions and Python analyses passed (run `49393725990`).
