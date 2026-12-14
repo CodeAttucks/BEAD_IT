@@ -111,6 +111,7 @@ def upgrade() -> None:
         sa.Column("decision_rationale", sa.Text()),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.CheckConstraint("status IN ('draft','submitted','approved','rejected')", name="ck_change_requests_status"),
+        sa.ForeignKeyConstraint(["tenant_id", "project_id"], ["projects.tenant_id", "projects.id"], name="fk_change_requests_tenant_project"),
     )
 
     _tenant_table(
@@ -124,6 +125,7 @@ def upgrade() -> None:
         sa.Column("owner", sa.String(255)),
         sa.Column("due_date", sa.DateTime(timezone=True)),
         sa.CheckConstraint("item_type IN ('risk','issue','assumption','dependency','decision')", name="ck_raid_items_type"),
+        sa.ForeignKeyConstraint(["tenant_id", "project_id"], ["projects.tenant_id", "projects.id"], name="fk_raid_items_tenant_project"),
     )
 
     _tenant_table(
@@ -153,6 +155,7 @@ def upgrade() -> None:
         sa.Column("approved_by", sa.String(255)),
         sa.Column("approved_at", sa.DateTime(timezone=True)),
         sa.CheckConstraint("amount >= 0", name="ck_contractor_invoices_amount"),
+        sa.ForeignKeyConstraint(["tenant_id", "project_id"], ["projects.tenant_id", "projects.id"], name="fk_contractor_invoices_tenant_project"),
         sa.ForeignKeyConstraint(["tenant_id", "contractor_id"], ["contractors.tenant_id", "contractors.id"], name="fk_invoices_tenant_contractor"),
     )
 
@@ -168,6 +171,7 @@ def upgrade() -> None:
         sa.Column("decided_at", sa.DateTime(timezone=True)),
         sa.Column("decision_rationale", sa.Text()),
         sa.CheckConstraint("status IN ('open','approved','rejected','closed')", name="ck_escalations_status"),
+        sa.ForeignKeyConstraint(["tenant_id", "project_id"], ["projects.tenant_id", "projects.id"], name="fk_executive_escalations_tenant_project"),
     )
 
     _tenant_table(
@@ -183,6 +187,7 @@ def upgrade() -> None:
         sa.Column("missing_reason", sa.Text()),
         sa.Column("last_updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.CheckConstraint("(denominator IS NULL) OR denominator >= 0", name="ck_kpi_values_denominator"),
+        sa.ForeignKeyConstraint(["tenant_id", "project_id"], ["projects.tenant_id", "projects.id"], name="fk_kpi_values_tenant_project"),
     )
 
     for table in TENANT_TABLES:
@@ -195,6 +200,19 @@ def upgrade() -> None:
             WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
             """
         )
+
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'beadit_app') THEN
+                GRANT SELECT, INSERT ON portfolios, programs, work_items, schedule_dependencies, budget_records, contractors, raid_items TO beadit_app;
+                GRANT SELECT, INSERT, UPDATE ON change_requests, contractor_performance, contractor_invoices, executive_escalations, kpi_values TO beadit_app;
+            END IF;
+        END
+        $$;
+        """
+    )
 
 
 def downgrade() -> None:

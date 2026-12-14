@@ -70,7 +70,7 @@ export default function Dashboard() {
       <section className="charts">
         <article className="card chart">
           <h2>Baseline vs. forecast</h2>
-          <ResponsiveContainer width="100%" height="85%">
+          <ResponsiveContainer width="100%" height="85%" initialDimension={{ width: 600, height: 260 }}>
             <LineChart data={schedule}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="period" />
@@ -83,7 +83,7 @@ export default function Dashboard() {
         </article>
         <article className="card chart">
           <h2>Budget vs. forecast</h2>
-          <ResponsiveContainer width="100%" height="85%">
+          <ResponsiveContainer width="100%" height="85%" initialDimension={{ width: 400, height: 260 }}>
             <BarChart data={budget}>
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="category" />

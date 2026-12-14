@@ -564,6 +564,186 @@ def test_phase2_export_requires_export_role(actor_context):
     assert response.status_code == 403
 
 
+def test_phase2_viewer_cannot_modify_change_raid_budget_or_escalation(actor_context):
+    client, current = actor_context
+    project_id = uuid4()
+    seed_project(project_id, current["actor"].tenant_id, "Synthetic project")
+    current["actor"] = Actor(
+        subject="viewer",
+        tenant_id=current["actor"].tenant_id,
+        roles=frozenset({"viewer"}),
+        actor_type="human",
+    )
+
+    requests = [
+        ("/api/v1/change-requests", {"project_id": str(project_id), "title": "Denied change", "description": "Synthetic"}),
+        ("/api/v1/raid", {"project_id": str(project_id), "item_type": "risk", "title": "Denied risk", "description": "Synthetic"}),
+        ("/api/v1/budgets", {"project_id": str(project_id), "category": "Construction", "budget": 100, "reporting_period": "2026-Q4"}),
+        ("/api/v1/escalations", {"project_id": str(project_id), "title": "Denied escalation", "rationale": "Synthetic", "severity": "high"}),
+    ]
+
+    for path, payload in requests:
+        response = client.post(path, json=payload)
+        assert response.status_code == 403
+
+
+def test_phase2_project_foreign_keys_reject_cross_tenant_project_owner():
+    foreign_project_id = uuid4()
+    foreign_tenant_id = uuid4()
+    current_tenant_id = uuid4()
+    seed_project(foreign_project_id, foreign_tenant_id, "Foreign project")
+
+    app_engine = create_engine(settings.database_url)
+    try:
+        with app_engine.begin() as connection:
+            connection.execute(
+                text("SELECT set_config('app.tenant_id', :tenant_id, true)"),
+                {"tenant_id": str(current_tenant_id)},
+            )
+            with pytest.raises(DBAPIError):
+                connection.execute(
+                    text(
+                        """
+                        INSERT INTO kpi_values (
+                            id,
+                            tenant_id,
+                            project_id,
+                            code,
+                            reporting_period,
+                            calculation_method,
+                            source,
+                            numerator,
+                            denominator,
+                            value,
+                            missing_reason
+                        )
+                        VALUES (
+                            :id,
+                            :tenant_id,
+                            :project_id,
+                            'availability',
+                            '2026-Q4',
+                            'available_minutes / scheduled_minutes',
+                            'synthetic-observability',
+                            NULL,
+                            NULL,
+                            NULL,
+                            'Synthetic missing value'
+                        )
+                        """
+                    ),
+                    {
+                        "id": uuid4(),
+                        "tenant_id": str(current_tenant_id),
+                        "project_id": str(foreign_project_id),
+                    },
+                )
+    finally:
+        app_engine.dispose()
+
+
+def test_phase2_cross_tenant_budget_and_raid_are_denied(actor_context):
+    client, current = actor_context
+    foreign_project_id = uuid4()
+    seed_project(foreign_project_id, uuid4(), "Foreign project")
+
+    budget = client.post(
+        "/api/v1/budgets",
+        json={"project_id": str(foreign_project_id), "category": "Construction", "budget": 100, "reporting_period": "2026-Q4"},
+    )
+    raid = client.post(
+        "/api/v1/raid",
+        json={"project_id": str(foreign_project_id), "item_type": "risk", "title": "Foreign risk", "description": "Synthetic"},
+    )
+
+    assert budget.status_code == 404
+    assert raid.status_code == 404
+
+
+def test_phase2_zero_denominator_is_missing_with_or_without_numerator(actor_context):
+    client, current = actor_context
+    project_id = uuid4()
+    seed_project(project_id, current["actor"].tenant_id, "Synthetic project")
+
+    with_numerator = client.post(
+        "/api/v1/kpis",
+        json={
+            "project_id": str(project_id),
+            "code": "availability",
+            "reporting_period": "2026-Q4",
+            "calculation_method": "available_minutes / scheduled_minutes",
+            "source": "synthetic-observability",
+            "numerator": 100,
+            "denominator": 0,
+        },
+    )
+    without_numerator = client.post(
+        "/api/v1/kpis",
+        json={
+            "project_id": str(project_id),
+            "code": "mttr",
+            "reporting_period": "2026-Q4",
+            "calculation_method": "repair_minutes / incidents",
+            "source": "synthetic-observability",
+            "numerator": None,
+            "denominator": 0,
+        },
+    )
+
+    assert with_numerator.status_code == 201
+    assert with_numerator.json()["value"] is None
+    assert with_numerator.json()["missing_reason"] == "KPI denominator is zero"
+    assert without_numerator.status_code == 201
+    assert without_numerator.json()["value"] is None
+    assert without_numerator.json()["missing_reason"] == "KPI denominator is zero"
+
+
+def test_phase2_application_role_has_insert_only_or_required_update_privileges():
+    insert_tables = (
+        "portfolios",
+        "programs",
+        "work_items",
+        "schedule_dependencies",
+        "budget_records",
+        "contractors",
+        "raid_items",
+    )
+    update_tables = (
+        "change_requests",
+        "contractor_performance",
+        "contractor_invoices",
+        "executive_escalations",
+        "kpi_values",
+    )
+    with ADMIN_ENGINE.connect() as connection:
+        for table_name in insert_tables:
+            assert connection.execute(
+                text(
+                    """
+                    SELECT has_table_privilege(
+                        'beadit_app',
+                        :table_name,
+                        'INSERT'
+                    )
+                    """
+                ),
+                {"table_name": table_name},
+            ).scalar_one()
+        for table_name in update_tables:
+            assert connection.execute(
+                text(
+                    """
+                    SELECT has_table_privilege(
+                        'beadit_app',
+                        :table_name,
+                        'UPDATE'
+                    )
+                    """
+                ),
+                {"table_name": table_name},
+            ).scalar_one()
+
+
 def test_audit_events_are_immutable():
     tenant_id = uuid4()
     event_id = uuid4()

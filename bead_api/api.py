@@ -925,11 +925,17 @@ def create_kpi(
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
 ) -> KPIValue:
     _tenant_project(session, actor, payload.project_id)
-    if payload.numerator is None or payload.denominator is None or payload.denominator == 0:
-        if payload.numerator is not None and payload.denominator is not None and payload.denominator == 0:
-            raise HTTPException(status_code=422, detail="KPI denominator must be greater than zero")
+    if (
+        payload.numerator is None
+        or payload.denominator is None
+        or payload.denominator == 0
+    ):
         value = None
-        missing_reason = payload.missing_reason or "Numerator or denominator unavailable"
+        missing_reason = payload.missing_reason or (
+            "KPI denominator is zero"
+            if payload.denominator == 0
+            else "Numerator or denominator unavailable"
+        )
     else:
         value = kpi_value(numerator=Decimal(str(payload.numerator)), denominator=Decimal(str(payload.denominator)))
         if value is None:

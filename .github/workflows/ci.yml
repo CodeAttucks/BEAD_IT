@@ -11,6 +11,25 @@ permissions:
   contents: read
 
 jobs:
+  frontend-build:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # actions/checkout v5 immutable commit
+      - name: Configure Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # actions/setup-node v4 immutable commit
+        with:
+          node-version: "20"
+          cache: "npm"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build dashboard
+        run: npm run build
+
   build-and-test:
     name: Unit tests
     runs-on: ubuntu-latest
@@ -66,7 +85,9 @@ jobs:
             -c "GRANT USAGE ON SCHEMA public TO beadit_app;" \
             -c "GRANT SELECT, INSERT ON projects TO beadit_app;" \
             -c "GRANT SELECT, INSERT, UPDATE ON recommendations TO beadit_app;" \
-            -c "GRANT SELECT, INSERT ON audit_events TO beadit_app;"
+            -c "GRANT SELECT, INSERT ON audit_events TO beadit_app;" \
+            -c "GRANT SELECT, INSERT ON portfolios, programs, work_items, schedule_dependencies, budget_records, contractors, raid_items TO beadit_app;" \
+            -c "GRANT SELECT, INSERT, UPDATE ON change_requests, contractor_performance, contractor_invoices, executive_escalations, kpi_values TO beadit_app;"
 
       - name: Verify application test files
         working-directory: ${{ github.workspace }}

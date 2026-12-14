@@ -157,6 +157,14 @@ class BudgetRecord(Base):
 
 class ChangeRequest(Base):
     __tablename__ = "change_requests"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            name="fk_change_requests_tenant_project",
+        ),
+    )
+
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False, index=True)
     project_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
@@ -170,6 +178,14 @@ class ChangeRequest(Base):
 
 class RAIDItem(Base):
     __tablename__ = "raid_items"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            name="fk_raid_items_tenant_project",
+        ),
+    )
+
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False, index=True)
     project_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
@@ -202,6 +218,19 @@ class ContractorPerformance(Base):
 
 class ContractorInvoice(Base):
     __tablename__ = "contractor_invoices"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            name="fk_contractor_invoices_tenant_project",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "contractor_id"],
+            ["contractors.tenant_id", "contractors.id"],
+            name="fk_contractor_invoices_tenant_contractor",
+        ),
+    )
+
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False, index=True)
     project_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
@@ -215,6 +244,14 @@ class ContractorInvoice(Base):
 
 class ExecutiveEscalation(Base):
     __tablename__ = "executive_escalations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            name="fk_executive_escalations_tenant_project",
+        ),
+    )
+
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False, index=True)
     project_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)
@@ -230,6 +267,14 @@ class ExecutiveEscalation(Base):
 
 class KPIValue(Base):
     __tablename__ = "kpi_values"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            name="fk_kpi_values_tenant_project",
+        ),
+    )
+
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     tenant_id: Mapped[UUID] = mapped_column(Uuid, nullable=False, index=True)
     project_id: Mapped[UUID] = mapped_column(Uuid, nullable=False)

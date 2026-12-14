@@ -45,8 +45,13 @@ workflow outputs do not indicate a test failure.
 | Alembic migration head | Passed locally | `0002_executive_command_center` is the only migration head |
 | Phase 2 PostgreSQL authorization | Added; local execution unavailable | `tests/test_tenant_api.py` covers cross-tenant work items, KPI missing values, cycle rejection, and export authorization |
 | Migration 0002 | Added; migration head verified | `migrations/versions/0002_executive_command_center.py` adds tenant RLS tables and phase 2 foreign-key constraints |
-| Frontend dashboard | Added; Node.js unavailable locally | `app/page.tsx` is a Next.js/TypeScript Recharts dashboard with executive, program-manager, and project-manager views |
+| Frontend dashboard | Passed locally | Next.js 16.5.1 and Recharts 3.5.1; `npm ci --ignore-scripts && npm run build` passed with zero npm audit vulnerabilities |
+| Phase 2 PostgreSQL role grants | Added; CI verification pending | CI and Security Gate grant least-privilege SELECT/INSERT/UPDATE privileges to `beadit_app` for all new tenant tables |
+| Composite project ownership | Added; CI verification pending | Migration and ORM models enforce tenant-composite project foreign keys on change, RAID, invoice, escalation, and KPI tables |
+| KPI zero denominator | Implemented consistently | Numerator-present and numerator-missing cases return `value: null` and `missing_reason: "KPI denominator is zero"` |
+| Frontend dependency lock | Passed | `package-lock.json` added; CI uses pinned setup-node commit and `npm ci` |
 
-Python 3 and Node.js were unavailable in this workspace, so local Phase 2 test
-and build counts cannot be reported yet. A CI run must validate targeted and
-broad suites after this implementation PR is opened.
+Python 3 unit/control tests and the Next.js 16 production build pass locally.
+PostgreSQL integration tests and GitHub Actions CI/Security Gate results require
+the PR run. The 33 local test count is unit/control scope only and is not a
+claim of the full CI integration count.

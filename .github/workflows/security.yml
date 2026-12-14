@@ -68,7 +68,9 @@ jobs:
             -c "GRANT USAGE ON SCHEMA public TO beadit_app;" \
             -c "GRANT SELECT, INSERT ON projects TO beadit_app;" \
             -c "GRANT SELECT, INSERT, UPDATE ON recommendations TO beadit_app;" \
-            -c "GRANT SELECT, INSERT ON audit_events TO beadit_app;"
+            -c "GRANT SELECT, INSERT ON audit_events TO beadit_app;" \
+            -c "GRANT SELECT, INSERT ON portfolios, programs, work_items, schedule_dependencies, budget_records, contractors, raid_items TO beadit_app;" \
+            -c "GRANT SELECT, INSERT, UPDATE ON change_requests, contractor_performance, contractor_invoices, executive_escalations, kpi_values TO beadit_app;"
 
       - name: Detect exposed secrets
         run: |
