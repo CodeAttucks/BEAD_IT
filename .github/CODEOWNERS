@@ -1,0 +1,21 @@
+# BEAD_IT - Code Ownership
+# Owl Eyes Consulting LLC
+
+* @CodeAttucks
+
+/.github/ @CodeAttucks
+/scripts/ @CodeAttucks
+/security/ @CodeAttucks
+/compliance/ @CodeAttucks
+
+/agents/ @CodeAttucks
+/backend/ @CodeAttucks
+/frontend/ @CodeAttucks
+
+/infrastructure/ @CodeAttucks
+/terraform/ @CodeAttucks
+
+/database/ @CodeAttucks
+/data/ @CodeAttucks
+
+/AGENTS.md @CodeAttucks

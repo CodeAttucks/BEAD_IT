@@ -1,12 +1,12 @@
-BEAD_IT - Environment and Secrets
+# BEAD_IT - Environment and Secrets
 .env
-.env.
-.env.example
+.env.*
+!.env.example
 secrets/
 credentials/
-.pem
-.key
-.pfx
+*.pem
+*.key
+*.pfx
 
 # Next.js / React / TypeScript
 node_modules/
@@ -14,7 +14,7 @@ node_modules/
 out/
 dist/
 coverage/
-.tsbuildinfo
+*.tsbuildinfo
 .vercel/
 
 # Python / FastAPI
@@ -26,16 +26,16 @@ venv/
 .ruff_cache/
 
 # Local Databases
-.db
-.sqlite
-.sqlite3
+*.db
+*.sqlite
+*.sqlite3
 
 # Terraform / Infrastructure
 .terraform/
-.tfstate
-.tfstate.
-.tfvars
-example.tfvars
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
 crash.log
 
 # Sensitive Program Data
