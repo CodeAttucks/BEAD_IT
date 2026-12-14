@@ -27,10 +27,10 @@ Status: partial backend vertical slice in draft PR #3.
   validation implemented.
 - PostgreSQL tenant RLS, recommendation evidence references, independent human
   approval, and append-only audit events implemented.
-- CI passed 39 unit/PostgreSQL integration tests (run `49218851864`) and the
-  security gate (run `49218851857`) on revision `40f8d4f`.
+- CI passed 39 unit/PostgreSQL integration tests (run `49219515475`) and the
+  security gate (run `49219515470`) on revision `5cc5cd5`.
 - CodeQL analysis reached upload but failed because repository code scanning is
-  disabled (run `49219034992`).
+  disabled (run `49219515476`).
 - Live Keycloak/Entra federation, PostGIS, Next.js frontend, production deployment,
   and complete enterprise acceptance testing remain open.
 - The named Phase 1 overlay ZIP was not present in the workspace.
