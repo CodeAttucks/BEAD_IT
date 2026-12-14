@@ -326,6 +326,7 @@ def test_concurrent_decision_observes_committed_status(actor_context, monkeypatc
                 text(
                     """
                     INSERT INTO audit_events (
+                        id,
                         tenant_id,
                         actor_subject,
                         action,
@@ -334,6 +335,7 @@ def test_concurrent_decision_observes_committed_status(actor_context, monkeypatc
                         details
                     )
                     VALUES (
+                        :event_id,
                         :tenant_id,
                         :subject,
                         'recommendation.rejected',
@@ -344,6 +346,7 @@ def test_concurrent_decision_observes_committed_status(actor_context, monkeypatc
                     """
                 ),
                 {
+                    "event_id": uuid4(),
                     "tenant_id": str(tenant_id),
                     "subject": "competing-approver",
                     "id": recommendation_id,
