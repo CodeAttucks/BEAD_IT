@@ -8,10 +8,10 @@ CodeQL failure revision: `f10e87ffd21149ef6d194a78bd01cf4bca3b0622`
 
 ## Recommendation: NO-GO
 
-The backend vertical slice is implemented and the latest baseline unit/integration,
-security, and CodeQL checks pass. Do not merge yet: native secret scanning and
-branch protection are unavailable for this private repository on the current Free
-plan. The CI/security workflow edits in this worktree still need a PR run.
+The PR revision passed unit/integration tests, the Security Gate, and CodeQL.
+Do not merge yet: native secret scanning and branch protection are unavailable
+for this private repository on the current Free plan. Product-owner approval and
+independent technical/security review are still required.
 
 ## Verified
 
@@ -22,6 +22,13 @@ plan. The CI/security workflow edits in this worktree still need a PR run.
   with one warning and no skipped tests (run `49381761902`).
 - The latest security baseline passed secret detection, Bandit, pip-audit, and
   the same 39 tests (run `49381761831`).
+- The PR revision passed 41 unit and PostgreSQL integration tests, with no
+  skipped tests and one warning (run `49389144399`); both approval regression
+  tests passed.
+- The PR Security Gate passed secret detection, Bandit, runtime/development
+  dependency audit, and all 41 tests (run `49389144664`).
+- CodeQL Actions and Python analyses passed on the PR revision (run
+  `49389136583`).
 - Default CodeQL setup passed for Actions and Python with the extended query suite
   (run `49387053122`); both analyses uploaded zero results and no CodeQL alerts
   are open.
@@ -32,7 +39,9 @@ plan. The CI/security workflow edits in this worktree still need a PR run.
 - GitHub Actions workflow check names and the PR target are confirmed.
 - Repository Actions policy permits only the exact verified SHA-pinned actions
   referenced by the CI and security workflows.
-- The workflow changes in `codeattucks-fix-codeql-workflow` have not yet run in CI.
+- The approval transaction persistence finding is resolved in the PR revision:
+  rationale NULs are rejected and function-scoped tenant-session transactions
+  complete before response transmission.
 - No common credential/private-key patterns were found by the limited tracked-file
   and Git-history scan; this does not prove that no secret exists.
 
@@ -56,6 +65,7 @@ plan. The CI/security workflow edits in this worktree still need a PR run.
   authorization.
 - Independent reviewer assignment and required review enforcement.
 - Local test execution; Python, Docker, and PostgreSQL tools are unavailable here.
+  The application tests did execute successfully in GitHub Actions.
 
 ## Required before merge or release
 

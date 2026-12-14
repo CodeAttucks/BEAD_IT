@@ -17,6 +17,17 @@ the extended query suite. Run `49387053122` completed both analyses and uploaded
 them successfully; both reported zero results, and there are no open CodeQL
 alerts.
 
+### SEC-009 - Approval response could precede transaction commit (resolved)
+
+The decision endpoint accepted NUL characters in rationale text and used a
+request-scoped database dependency whose transaction could commit during cleanup
+after the response had been sent. Decision rationale validation now rejects NUL
+characters, and tenant-session dependencies use function scope so transaction
+commit or rollback occurs before response transmission. Regression tests verify
+that invalid rationale creates neither an approval nor audit event, and that a
+transaction-cleanup failure does not return success. Both passed in PR CI run
+`49389144399`.
+
 ## High
 
 ### SEC-002 - Native secret scanning is disabled
@@ -73,9 +84,9 @@ FedRAMP control assessment remain future work.
 
 ## Current CI evidence
 
-- Unit and PostgreSQL integration tests: 39 passed, 0 skipped, 1 warning (run
-  `49381761902`).
-- Security Gate: secret detection, Bandit, dependency audit, and 39 tests passed
-  (run `49381761831`).
-- CodeQL: run `49387053122` uploaded Actions and Python results successfully;
-  both reported zero results and no CodeQL alerts are open.
+- Unit and PostgreSQL integration tests: 41 passed, 0 skipped, 1 warning (run
+  `49389144399`).
+- Security Gate: secret detection passed, Bandit reported no issues, dependency
+  audit reported no known vulnerabilities, and 41 tests passed (run
+  `49389144664`).
+- CodeQL: Actions and Python analyses passed (run `49389136583`).
