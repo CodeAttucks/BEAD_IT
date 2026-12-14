@@ -14,10 +14,9 @@ repository findings are unresolved.
 1. The repository is public. This conflicts with the private-repository requirement
    and the confidentiality of BEAD_IT intellectual property.
 2. GitHub Actions permits all actions. This does not meet least privilege.
-3. Required CI and security status checks have not been verified as successful on
-   develop and are not currently configured as required branch checks.
-4. The repository has no application test suite or executable local Python tooling
-   in this environment, so unit and integration test results cannot be verified.
+3. Unit tests are failing because the repository has no application test suite.
+   Security status checks and required branch checks require successful execution
+   before they are configured as merge requirements.
 
 ## Verified controls
 
@@ -33,8 +32,9 @@ repository findings are unresolved.
 
 ## Not verified
 
-- GitHub Actions workflow execution.
-- Bandit, pip-audit, application tests, and CodeQL results.
+- Bandit and pip-audit results in the rerun.
+- Application test behavior beyond the confirmed absence of tests.
+- CodeQL analysis until Python or JavaScript application source exists.
 - YAML parsing by a local parser.
 - Independent approval identity and CODEOWNERS enforcement.
 - Repository license and subscription behavior.
