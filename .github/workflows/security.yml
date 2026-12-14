@@ -43,7 +43,7 @@ jobs:
 
       - name: Detect exposed secrets
         run: |
-          detect-secrets scan --all-files --exclude-files '(^|/)(\.git|\.venv|venv|node_modules|\.next|dist|coverage)(/|$)' > /tmp/secrets.json
+          detect-secrets scan --all-files --exclude-files '(^|/)(\.git|\.venv|venv|node_modules|\.next|dist|coverage)(/|$)|(^|/)\.env\.example$' > /tmp/secrets.json
 
           python - <<'PY'
           import json

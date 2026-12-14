@@ -15,10 +15,12 @@ Assessment date: 2026-12-13
 | GitHub Actions allowed-actions restriction | Failed | `allowed_actions: all` |
 | Workflow syntax parser | Not run | No local YAML parser or bash runtime available |
 | Unit and integration tests | Not run | No test suite or local Python runtime available |
-| Bandit | Not run | No local Python runtime available |
-| pip-audit | Not run | No local Python runtime available |
-| CodeQL | Not run | Workflow execution not available locally |
-| gitleaks history scan | Not run | Gitleaks binary unavailable locally |
+| Bandit | Pending | Security workflow rerun required |
+| pip-audit | Pending | Security workflow rerun required |
+| CodeQL | Conditional pass/skipped at baseline | No application source exists yet |
+| Unit tests workflow | Failed | GitHub reported "No application tests found" |
+| Secret detection workflow | Initial run failed | `.env.example` required exclusion and workflow was corrected |
+| gitleaks history scan | Not run locally | Gitleaks binary unavailable locally |
 
 ## Conclusion
 

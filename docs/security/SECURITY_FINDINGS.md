@@ -51,3 +51,10 @@ Private-repository CodeQL and advanced security features depend on GitHub plan
 and licensing.
 
 Required action: document organization plan and enabled feature status.
+
+## Initial workflow defects corrected
+
+- `.env.example` is excluded from detect-secrets because it contains safe placeholders.
+- CodeQL is conditional until application source exists, preventing false failure
+  on the documentation-only baseline.
+- CI remains intentionally blocking until a real application test suite is present.

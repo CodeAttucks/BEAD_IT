@@ -16,6 +16,7 @@ permissions:
 jobs:
   analyze:
     name: CodeQL Security Analysis
+    if: ${{ hashFiles('**/*.py') != '' || hashFiles('**/*.js') != '' || hashFiles('**/*.ts') != '' || hashFiles('**/*.tsx') != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
