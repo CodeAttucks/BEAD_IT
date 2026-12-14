@@ -28,6 +28,15 @@ that invalid rationale creates neither an approval nor audit event, and that a
 transaction-cleanup failure does not return success. Both passed in PR CI run
 `49389689738`.
 
+### SEC-010 - Unbounded request bodies before authentication (resolved)
+
+The API previously let FastAPI read and parse JSON bodies before authentication
+dependencies, without an application-level size limit. ASGI middleware now
+rejects bodies over 1 MiB before passing them to FastAPI, using Content-Length
+when available and bounded streaming reads otherwise. Regression tests verify
+413 responses for both declared oversized and streamed oversized bodies before
+authentication. The full suite passed in PR CI run `49391976253`.
+
 ## High
 
 ### SEC-002 - Native secret scanning is disabled
@@ -84,9 +93,9 @@ FedRAMP control assessment remain future work.
 
 ## Current CI evidence
 
-- Unit and PostgreSQL integration tests: 41 passed, 0 skipped, 1 warning (run
-  `49389689738`).
+- Unit and PostgreSQL integration tests: 43 passed, 0 skipped, 1 warning (run
+  `49391976253`).
 - Security Gate: secret detection passed, Bandit reported no issues, dependency
-  audit reported no known vulnerabilities, and 41 tests passed (run
-  `49389689655`).
-- CodeQL: Actions and Python analyses passed (run `49389682381`).
+  audit reported no known vulnerabilities, and 43 tests passed (run
+  `49391976287`).
+- CodeQL: Actions and Python analyses passed (run `49391968482`).

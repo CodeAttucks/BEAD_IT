@@ -22,13 +22,13 @@ independent technical/security review are still required.
   with one warning and no skipped tests (run `49381761902`).
 - The latest security baseline passed secret detection, Bandit, pip-audit, and
   the same 39 tests (run `49381761831`).
-- The PR revision passed 41 unit and PostgreSQL integration tests, with no
-  skipped tests and one warning (run `49389689738`); both approval regression
-  tests passed.
+- The PR revision passed 43 unit and PostgreSQL integration tests, with no
+  skipped tests and one warning (run `49391976253`); approval transaction and
+  request body size regression tests passed.
 - The PR Security Gate passed secret detection, Bandit, runtime/development
-  dependency audit, and all 41 tests (run `49389689655`).
+  dependency audit, and all 43 tests (run `49391976287`).
 - CodeQL Actions and Python analyses passed on the PR revision (run
-  `49389682381`).
+  `49391968482`).
 - Default CodeQL setup passed for Actions and Python with the extended query suite
   (run `49387053122`); both analyses uploaded zero results and no CodeQL alerts
   are open.
@@ -42,6 +42,8 @@ independent technical/security review are still required.
 - The approval transaction persistence finding is resolved in the PR revision:
   rationale NULs are rejected and function-scoped tenant-session transactions
   complete before response transmission.
+- The unbounded request body finding is resolved in the PR revision: ASGI
+  middleware rejects bodies over 1 MiB before FastAPI parses them.
 - No common credential/private-key patterns were found by the limited tracked-file
   and Git-history scan; this does not prove that no secret exists.
 
