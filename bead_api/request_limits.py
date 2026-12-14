@@ -4,10 +4,6 @@ from starlette.responses import JSONResponse
 MAX_REQUEST_BODY_BYTES = 1_048_576
 
 
-class RequestBodyTooLarge(Exception):
-    pass
-
-
 class RequestBodyLimitMiddleware:
     def __init__(self, app, max_body_bytes: int = MAX_REQUEST_BODY_BYTES):
         self.app = app
@@ -34,21 +30,34 @@ class RequestBodyLimitMiddleware:
             except ValueError:
                 pass
 
-        received_bytes = 0
-
-        async def limited_receive():
-            nonlocal received_bytes
+        body = bytearray()
+        while True:
             message = await receive()
-            if message["type"] == "http.request":
-                received_bytes += len(message.get("body", b""))
-                if received_bytes > self.max_body_bytes:
-                    raise RequestBodyTooLarge
-            return message
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                continue
+            body.extend(message.get("body", b""))
+            if len(body) > self.max_body_bytes:
+                await self._reject(scope, receive, send)
+                return
+            if not message.get("more_body", False):
+                break
 
-        try:
-            await self.app(scope, limited_receive, send)
-        except RequestBodyTooLarge:
-            await self._reject(scope, receive, send)
+        body_sent = False
+
+        async def replay_receive():
+            nonlocal body_sent
+            if not body_sent:
+                body_sent = True
+                return {
+                    "type": "http.request",
+                    "body": bytes(body),
+                    "more_body": False,
+                }
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
 
     async def _reject(self, scope, receive, send):
         response = JSONResponse(
