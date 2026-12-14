@@ -15,26 +15,33 @@ The repository was previously reported public. The current repository API report
 
 The current repository API returns `security_and_analysis: null`; the secret
 scanning alerts endpoint returns HTTP 404 and says secret scanning is disabled.
+The repository owner account is on the Free plan. Native secret scanning and
+push protection for this private repository require a paid security entitlement.
 Push protection cannot be confirmed. The CI secret-detection job passed, but it
 does not block a push in the way native push protection does.
 
-Required action: have an authorized repository owner check plan eligibility and
-enable secret scanning and push protection if available.
+Required action: obtain product-owner approval and an eligible entitlement before
+enabling; repository visibility must remain private.
 
 ### SEC-003 - CodeQL code scanning is disabled
 
-The CodeQL action runs analysis but fails because code scanning is not enabled for
-the repository. The alerts API returns HTTP 403. No CodeQL results are available.
+The CodeQL action reaches analysis but fails because code scanning is not enabled
+for the repository (run `49219034992`). No CodeQL results are available. The
+repository owner account is on the Free plan; enabling code scanning for this
+private repository requires a paid security entitlement.
 
-Required action: have an authorized owner enable code scanning if the private
-repository plan supports it. Do not suppress the workflow failure.
+Required action: obtain product-owner approval and an eligible entitlement before
+enabling code scanning. Do not suppress the workflow failure.
 
 ### SEC-004 - GitHub Actions allow all actions
 
-The repository API reports `allowed_actions: all`.
+The repository API reports `allowed_actions: selected`. The allowlist contains
+only the verified full-SHA revisions used by the workflows: `actions/checkout`,
+`actions/setup-python`, and the CodeQL `init` and `analyze` actions. Both the
+GitHub-owned and generally verified-action categories remain disabled.
 
-Required action: restrict Actions to reviewed sources and keep third-party workflow
-actions pinned to verified immutable SHAs.
+Maintain the exact allowlist when workflow dependencies change; verify action
+commit signatures before adding new revisions.
 
 ### SEC-005 - Private branch protection is unavailable on the current plan
 
@@ -67,7 +74,8 @@ FedRAMP control assessment remain future work.
 
 ## Current CI evidence
 
-- Unit and PostgreSQL integration tests: passed, 39 tests.
-- Security Gate: passed, including secret detection, Bandit, and dependency audit.
-- CodeQL: failed because repository code scanning is disabled; no findings were
-  uploaded or assessed.
+- Unit and PostgreSQL integration tests: passed, 39 tests (run `49218851864`).
+- Security Gate: passed, including secret detection, Bandit, and dependency audit
+  (run `49218851857`).
+- CodeQL: run `49219034992` reached analysis but failed because repository code
+  scanning is disabled; no findings were uploaded or assessed.

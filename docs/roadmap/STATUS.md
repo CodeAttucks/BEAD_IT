@@ -12,8 +12,10 @@ Status: merged to `develop`.
 - Private repository visibility verified.
 - CI, security gate, CodeQL workflow, dependency automation, and governance files
   exist.
-- Native secret scanning is currently disabled; CodeQL code scanning is not
-  enabled; Actions policy remains unrestricted.
+- Native secret scanning, push protection, and CodeQL code scanning are unavailable
+  for this private repository on the current Free plan.
+- GitHub Actions is restricted to the exact verified SHA-pinned actions used by
+  the workflows.
 - Branch protection is unavailable for this private repository on the current plan.
 
 ## Phase 1 — Enterprise foundation
@@ -25,9 +27,10 @@ Status: partial backend vertical slice in draft PR #3.
   validation implemented.
 - PostgreSQL tenant RLS, recommendation evidence references, independent human
   approval, and append-only audit events implemented.
-- CI passed 39 unit/PostgreSQL integration tests and the security gate on the
-  recorded revision.
-- CodeQL result upload is blocked because repository code scanning is disabled.
+- CI passed 39 unit/PostgreSQL integration tests (run `49218851864`) and the
+  security gate (run `49218851857`) on revision `40f8d4f`.
+- CodeQL analysis reached upload but failed because repository code scanning is
+  disabled (run `49219034992`).
 - Live Keycloak/Entra federation, PostGIS, Next.js frontend, production deployment,
   and complete enterprise acceptance testing remain open.
 - The named Phase 1 overlay ZIP was not present in the workspace.
