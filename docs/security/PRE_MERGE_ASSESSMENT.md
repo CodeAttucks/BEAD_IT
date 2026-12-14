@@ -3,7 +3,7 @@
 Branch: `feature/enterprise-foundation`
 Target: `develop`
 Assessment date: 2026-12-14
-Revision tested: `5cc5cd560f17af58faf1ad3d4d40e043abe262f8`
+Revision tested: `e0dbba5f5c00640472a82b2a3aaded4144ae4ab8`
 
 ## Recommendation: NO-GO
 
@@ -19,9 +19,9 @@ verified SHA-pinned actions used by the workflows.
 - Phase 0 merge `387d052d89ac8a01d98b9a741e6916b3f4f5d442` is present in `develop`.
 - The named Phase 1 overlay ZIP was not found in the authorized workspace.
 - The unit and PostgreSQL integration test workflow passed: 39 tests (run
-  `49219515475`).
+  `49220341562`).
 - The security gate passed, including secret detection, Bandit, and pip-audit
-  (run `49219515470`).
+  (run `49220341677`).
 - PostgreSQL tests use a non-superuser application role and verified tenant RLS,
   cross-tenant access denial, approval separation, and audit immutability.
 - GitHub Actions workflow check names and the PR target are confirmed.
@@ -36,8 +36,8 @@ verified SHA-pinned actions used by the workflows.
    null`; alerts endpoint: HTTP 404). The account plan is Free; enabling native
    secret scanning and push protection for this private repository requires a
    paid security entitlement. Push protection cannot be confirmed.
-2. The CodeQL workflow reaches analysis but fails because code scanning is not
-   enabled for this repository (run `49219515476`; no results were uploaded).
+2. The CodeQL v4 workflow reaches analysis but fails because code scanning is not
+   enabled for this repository (run `49220341591`; no results were uploaded).
    Enabling it for this private repository requires a paid security entitlement.
 3. GitHub branch-protection API returns HTTP 403 for private-repository branch
    protection on the current plan. PR approvals and required checks therefore

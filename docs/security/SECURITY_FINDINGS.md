@@ -26,7 +26,7 @@ enabling; repository visibility must remain private.
 ### SEC-003 - CodeQL code scanning is disabled
 
 The CodeQL action reaches analysis but fails because code scanning is not enabled
-for the repository (run `49219515476`). No CodeQL results are available. The
+for the repository (run `49220341591`). No CodeQL results are available. The
 repository owner account is on the Free plan; enabling code scanning for this
 private repository requires a paid security entitlement.
 
@@ -74,8 +74,8 @@ FedRAMP control assessment remain future work.
 
 ## Current CI evidence
 
-- Unit and PostgreSQL integration tests: passed, 39 tests (run `49219515475`).
+- Unit and PostgreSQL integration tests: passed, 39 tests (run `49220341562`).
 - Security Gate: passed, including secret detection, Bandit, and dependency audit
-  (run `49219515470`).
-- CodeQL: run `49219515476` reached analysis but failed because repository code
+  (run `49220341677`).
+- CodeQL: run `49220341591` reached analysis but failed because repository code
   scanning is disabled; no findings were uploaded or assessed.
