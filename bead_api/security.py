@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+from threading import Lock
+from time import monotonic
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -9,6 +11,9 @@ from jwt import PyJWKClient
 from jwt.exceptions import PyJWKClientError
 
 from bead_api.config import Settings, settings
+
+
+JWKS_UNKNOWN_KID_REFRESH_INTERVAL_SECONDS = 5
 
 
 @dataclass(frozen=True)
@@ -23,8 +28,16 @@ class OIDCVerifier:
     def __init__(self, config: Settings):
         self.config = config
         self._jwks_client = (
-            PyJWKClient(config.oidc_jwks_url) if config.oidc_jwks_url else None
+            PyJWKClient(
+                config.oidc_jwks_url,
+                cache_jwk_set=True,
+                lifespan=300,
+            )
+            if config.oidc_jwks_url
+            else None
         )
+        self._jwks_refresh_lock = Lock()
+        self._last_forced_jwks_refresh = float("-inf")
 
     def verify(self, token: str) -> Actor:
         if not (
@@ -38,7 +51,7 @@ class OIDCVerifier:
             )
 
         try:
-            signing_key = self._jwks_client.get_signing_key_from_jwt(token)
+            signing_key = self._get_signing_key(token)
             claims = jwt.decode(
                 token,
                 signing_key.key,
@@ -76,6 +89,48 @@ class OIDCVerifier:
                 detail="Invalid bearer token",
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
+
+    def _get_signing_key(self, token: str):
+        header = jwt.get_unverified_header(token)
+        if header.get("alg") != "RS256":
+            raise jwt.InvalidAlgorithmError("Unsupported signing algorithm")
+
+        kid = header.get("kid")
+        if not isinstance(kid, str) or not kid:
+            raise jwt.InvalidTokenError("JWT key ID is missing")
+
+        client = self._jwks_client
+        if client is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="OIDC authentication is not configured",
+            )
+
+        signing_keys = client.get_signing_keys()
+        signing_key = next(
+            (key for key in signing_keys if key.key_id == kid),
+            None,
+        )
+        if signing_key is not None:
+            return signing_key
+
+        with self._jwks_refresh_lock:
+            now = monotonic()
+            if (
+                now - self._last_forced_jwks_refresh
+                < JWKS_UNKNOWN_KID_REFRESH_INTERVAL_SECONDS
+            ):
+                raise jwt.InvalidTokenError("Unknown JWT key ID")
+            self._last_forced_jwks_refresh = now
+
+        signing_keys = client.get_signing_keys(refresh=True)
+        signing_key = next(
+            (key for key in signing_keys if key.key_id == kid),
+            None,
+        )
+        if signing_key is None:
+            raise jwt.InvalidTokenError("Unknown JWT key ID")
+        return signing_key
 
 
 _verifier = OIDCVerifier(settings)
