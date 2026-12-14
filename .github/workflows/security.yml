@@ -1,0 +1,89 @@
+name: BEAD_IT DevSecOps
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    - cron: "0 15 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security-gate:
+    name: BEAD_IT Security Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # actions/checkout v4 immutable tag
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configure Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # actions/setup-python v5 immutable tag
+        with:
+          python-version: "3.12"
+
+      - name: Install security tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit pip-audit pytest detect-secrets
+
+      - name: Install application dependencies
+        run: |
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          fi
+
+      - name: Detect exposed secrets
+        run: |
+          detect-secrets scan --all-files --exclude-files '(^|/)(\.git|\.venv|venv|node_modules|\.next|dist|coverage)(/|$)|(^|/)\.env\.example$' > /tmp/secrets.json
+
+          python - <<'PY'
+          import json
+          import sys
+
+          with open("/tmp/secrets.json", encoding="utf-8") as report_file:
+              report = json.load(report_file)
+
+          findings = report.get("results", {})
+
+          if findings:
+              print("Potential secrets detected:")
+              for filename in findings:
+                  print(filename)
+              sys.exit(1)
+
+          print("Secret detection passed.")
+          PY
+
+      - name: Python security analysis
+        run: |
+          bandit -r . \
+            -x ./.git,./tests,./.venv,./venv,./node_modules \
+            -ll
+
+      - name: Dependency vulnerability audit
+        run: |
+          if [ -f requirements.txt ]; then
+            pip-audit -r requirements.txt
+          else
+            pip-audit
+          fi
+
+      - name: Run application tests
+        run: |
+          if [ -d tests ] || find . -maxdepth 2 -type f -name 'test_*.py' -print -quit | grep -q .; then
+            python -m pytest -q
+          else
+            echo "No application tests found; add tests before the next release."
+          fi
+
+      - name: Security gate completed
+        run: echo "BEAD_IT security checks passed."
