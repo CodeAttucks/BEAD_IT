@@ -1,32 +1,35 @@
 # BEAD_IT Test Results
 
 Assessment date: 2026-12-14
-Branch: `feature/enterprise-foundation`
-Revision: `e0dbba5f5c00640472a82b2a3aaded4144ae4ab8`
+Target baseline: `develop`
+Worktree branch: `codeattucks-fix-codeql-workflow`
+Latest executed CI baseline: `b2bcb136a7a7e925d7aa2261fc88d7eb7a884d4f`
+Workflow edits in this worktree have not run in GitHub Actions yet.
 
 ## Executed checks
 
 | Check | Result | Evidence |
 |---|---|---|
-| Worktree diff validation | Passed | `git diff --check` |
-| Common credential/history pattern scan | Passed | No matches; heuristic check only |
-| Repository visibility | Passed | GitHub API reports private |
-| Native secret scanning and push protection | Unavailable without paid entitlement | Private repository on Free plan; API `security_and_analysis: null` |
-| GitHub Actions restriction | Passed | `allowed_actions: selected`; exact verified SHA allowlist confirmed |
-| Branch protection | Not available | Private-repository API request returned HTTP 403 on current plan |
-| YAML/workflow execution | Passed | CI and Security Gate jobs executed |
-| Unit and PostgreSQL integration tests | Passed | Run 49220341562: 39 passed |
-| Secret detection | Passed | Security Gate run 49220341677 |
-| Bandit | Passed | Security Gate run 49220341677 |
-| pip-audit | Passed | Security Gate run 49220341677 |
-| CodeQL v4 | Failed / unavailable | Run 49220341591: analysis reached, but upload blocked because code scanning is disabled |
-| Local tests | Not run | Python, Docker, and PostgreSQL are unavailable in this workspace |
-| Live OIDC provider integration | Not run | Synthetic signed-token tests only |
-| PostGIS and frontend build | Not implemented | Outside this backend slice |
+| Application test files | Passed | Current branch tracks `test_controls.py`, `test_oidc_security.py`, and `test_tenant_api.py` |
+| Unit and PostgreSQL integration tests | Passed (baseline) | CI run [49381761902](https://github.com/CodeAttucks/BEAD_IT/actions/runs/49381761902): 39 passed, 0 skipped, 1 warning |
+| Security Gate test run | Passed (baseline) | Security run [49381761831](https://github.com/CodeAttucks/BEAD_IT/actions/runs/49381761831): 39 passed, 0 skipped, 1 warning |
+| Secret detection | Passed (baseline) | Security run 49381761831: `Secret detection passed` |
+| Bandit | Passed (baseline) | Security run 49381761831: no issues identified |
+| Runtime dependency audit | Passed (baseline) | Security run 49381761831: no known vulnerabilities found |
+| Runtime and development dependency audit | Pending | Updated security workflow audits both requirement files; no run yet |
+| CodeQL analysis | Passed (baseline) | Run [49387053122](https://github.com/CodeAttucks/BEAD_IT/actions/runs/49387053122): Actions and Python analyses uploaded; 0 results for both |
+| Default CodeQL setup | Configured | Repository API reports `actions` and `python`, `extended` query suite |
+| CodeQL alerts | None open | Repository API returned no open CodeQL alerts after run 49387053122 |
+| Prior advanced CodeQL run | Failed; superseded | Run [49353473390](https://github.com/CodeAttucks/BEAD_IT/actions/runs/49353473390) conflicted with default setup; latest default setup run now succeeds |
+| Node runtime warning | Partially verified | checkout v5/setup-python v6 use Node 24; CodeQL run emitted a separate Node `Buffer()` DEP0005 warning |
+| Workflow validation | Passed | Actionlint 1.7.12 and `git diff --check` |
+| Local tests | Not run | Python is unavailable in this workspace |
+| Updated workflow execution | Pending | Changes have not yet run in CI; no PR is open for this branch |
 
 ## Conclusion
 
-The branch has passing app and security tests and a least-privilege, exact-SHA
-Actions allowlist. The overall pre-merge result remains NO-GO because native
-secret scanning/push protection, CodeQL uploads, and private branch protection
-are unavailable on the current plan.
+The `develop` baseline has passing unit, PostgreSQL integration, secret-detection,
+Bandit, dependency-audit, and CodeQL evidence. Default CodeQL setup now covers
+Actions and Python with the extended query suite. The local CI/security workflow
+edits have not yet been executed; require a fresh PR run before treating those
+edits as validated.

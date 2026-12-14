@@ -74,6 +74,8 @@ class DecisionRequest(BaseModel):
     @field_validator("rationale")
     @classmethod
     def require_nonblank_rationale(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError("Decision rationale cannot contain NUL characters")
         value = value.strip()
         if not value:
             raise ValueError("Decision rationale cannot be blank")
@@ -95,7 +97,7 @@ def list_projects(
             )
         ),
     ],
-    session: Annotated[Session, Depends(get_tenant_session)],
+    session: Annotated[Session, Depends(get_tenant_session, scope="function")],
 ) -> list[Project]:
     return list(
         session.scalars(
@@ -114,7 +116,7 @@ def list_projects(
 def create_project(
     payload: ProjectCreate,
     actor: Annotated[Actor, Depends(require_roles("program_manager", "tenant_admin"))],
-    session: Annotated[Session, Depends(get_tenant_session)],
+    session: Annotated[Session, Depends(get_tenant_session, scope="function")],
 ) -> Project:
     project = Project(tenant_id=actor.tenant_id, name=payload.name)
     session.add(project)
@@ -140,7 +142,7 @@ def create_recommendation(
     actor: Annotated[
         Actor, Depends(require_roles("analyst", "program_manager", "tenant_admin"))
     ],
-    session: Annotated[Session, Depends(get_tenant_session)],
+    session: Annotated[Session, Depends(get_tenant_session, scope="function")],
 ) -> Recommendation:
     project = session.scalar(
         select(Project).where(
@@ -186,7 +188,7 @@ def decide_recommendation(
     recommendation_id: UUID,
     payload: DecisionRequest,
     actor: Annotated[Actor, Depends(require_roles("approver", "tenant_admin"))],
-    session: Annotated[Session, Depends(get_tenant_session)],
+    session: Annotated[Session, Depends(get_tenant_session, scope="function")],
 ) -> Recommendation:
     if actor.actor_type != "human":
         raise HTTPException(

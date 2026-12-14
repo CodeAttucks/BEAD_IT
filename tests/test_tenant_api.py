@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError
 
 from bead_api.api import app
 from bead_api.config import settings
+from bead_api.database import get_tenant_session
 from bead_api.security import Actor, get_current_actor
 
 
@@ -53,6 +54,59 @@ def seed_project(project_id: UUID, tenant_id: UUID, name: str) -> None:
             ),
             {"id": project_id, "tenant_id": tenant_id, "name": name},
         )
+
+
+def create_pending_recommendation(client, current, evidence_ref: str) -> str:
+    project_id = uuid4()
+    seed_project(project_id, current["actor"].tenant_id, "Tenant A project")
+    response = client.post(
+        "/api/v1/recommendations",
+        json={
+            "project_id": str(project_id),
+            "source_evidence_ref": evidence_ref,
+            "model_version": "rule-engine-0.1",
+            "rationale": "Synthetic recommendation rationale",
+        },
+    )
+    assert response.status_code == 201
+    current["actor"] = Actor(
+        subject="independent-approver-1",
+        tenant_id=current["actor"].tenant_id,
+        roles=frozenset({"approver"}),
+        actor_type="human",
+    )
+    return response.json()["id"]
+
+
+def assert_recommendation_is_pending_without_approval_event(
+    recommendation_id: str,
+) -> None:
+    with ADMIN_ENGINE.connect() as connection:
+        recommendation = connection.execute(
+            text(
+                """
+                SELECT status, reviewed_by, decision_rationale
+                FROM recommendations
+                WHERE id = :id
+                """
+            ),
+            {"id": recommendation_id},
+        ).one()
+        approval_events = connection.execute(
+            text(
+                """
+                SELECT count(*)
+                FROM audit_events
+                WHERE resource_id = :id AND action = 'recommendation.approved'
+                """
+            ),
+            {"id": recommendation_id},
+        ).scalar_one()
+
+    assert recommendation.status == "pending"
+    assert recommendation.reviewed_by is None
+    assert recommendation.decision_rationale is None
+    assert approval_events == 0
 
 
 def test_rls_hides_rows_when_tenant_context_is_not_set():
@@ -202,6 +256,50 @@ def test_recommendation_needs_distinct_human_approver_and_audit(actor_context):
         ).one()
     assert event.actor_subject == "independent-approver-1"
     assert event.details["rationale"] == decision["rationale"]
+
+
+def test_decision_rejects_nul_rationale_without_approval_or_audit(actor_context):
+    client, current = actor_context
+    recommendation_id = create_pending_recommendation(
+        client, current, "synthetic-evidence-002"
+    )
+
+    response = client.post(
+        f"/api/v1/recommendations/{recommendation_id}/decision",
+        json={"decision": "approved", "rationale": "Invalid\x00rationale"},
+    )
+
+    assert response.status_code == 422
+    assert_recommendation_is_pending_without_approval_event(recommendation_id)
+
+
+def test_transaction_cleanup_failure_does_not_return_success(actor_context):
+    client, current = actor_context
+    recommendation_id = create_pending_recommendation(
+        client, current, "synthetic-evidence-003"
+    )
+
+    def fail_transaction_cleanup():
+        dependency = get_tenant_session(current["actor"])
+        session = next(dependency)
+        yield session
+        dependency.throw(RuntimeError("simulated transaction commit failure"))
+
+    app.dependency_overrides[get_tenant_session] = fail_transaction_cleanup
+    try:
+        with TestClient(app, raise_server_exceptions=False) as failure_client:
+            response = failure_client.post(
+                f"/api/v1/recommendations/{recommendation_id}/decision",
+                json={
+                    "decision": "approved",
+                    "rationale": "Valid approval rationale",
+                },
+            )
+    finally:
+        app.dependency_overrides.pop(get_tenant_session, None)
+
+    assert response.status_code == 500
+    assert_recommendation_is_pending_without_approval_event(recommendation_id)
 
 
 def test_non_human_identity_cannot_decide_recommendation(actor_context):

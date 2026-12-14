@@ -9,6 +9,14 @@ Assessment updated: 2026-12-14
 The repository was previously reported public. The current repository API reports
 `visibility: private`. Continue verifying this before publishing proprietary code.
 
+### SEC-003 - Advanced CodeQL upload conflict (resolved)
+
+Run `49353473390` failed because advanced CodeQL SARIF could not be processed
+while default setup was enabled. Default setup now covers Actions and Python with
+the extended query suite. Run `49387053122` completed both analyses and uploaded
+them successfully; both reported zero results, and there are no open CodeQL
+alerts.
+
 ## High
 
 ### SEC-002 - Native secret scanning is disabled
@@ -23,22 +31,13 @@ does not block a push in the way native push protection does.
 Required action: obtain product-owner approval and an eligible entitlement before
 enabling; repository visibility must remain private.
 
-### SEC-003 - CodeQL code scanning is disabled
+### SEC-004 - GitHub Actions uses an exact-SHA allowlist
 
-The CodeQL action reaches analysis but fails because code scanning is not enabled
-for the repository (run `49220341591`). No CodeQL results are available. The
-repository owner account is on the Free plan; enabling code scanning for this
-private repository requires a paid security entitlement.
-
-Required action: obtain product-owner approval and an eligible entitlement before
-enabling code scanning. Do not suppress the workflow failure.
-
-### SEC-004 - GitHub Actions allow all actions
-
-The repository API reports `allowed_actions: selected`. The allowlist contains
-only the verified full-SHA revisions used by the workflows: `actions/checkout`,
+The repository API reports `allowed_actions: selected`. The allowlist contains only exact full-SHA revisions for `actions/checkout`,
 `actions/setup-python`, and the CodeQL `init` and `analyze` actions. Both the
-GitHub-owned and generally verified-action categories remain disabled.
+GitHub-owned and generally verified-action categories remain disabled. The
+Node.js 24-compatible checkout v5 and setup-python v6 revisions are also
+allowlisted by exact SHA.
 
 Maintain the exact allowlist when workflow dependencies change; verify action
 commit signatures before adding new revisions.
@@ -74,8 +73,9 @@ FedRAMP control assessment remain future work.
 
 ## Current CI evidence
 
-- Unit and PostgreSQL integration tests: passed, 39 tests (run `49220341562`).
-- Security Gate: passed, including secret detection, Bandit, and dependency audit
-  (run `49220341677`).
-- CodeQL: run `49220341591` reached analysis but failed because repository code
-  scanning is disabled; no findings were uploaded or assessed.
+- Unit and PostgreSQL integration tests: 39 passed, 0 skipped, 1 warning (run
+  `49381761902`).
+- Security Gate: secret detection, Bandit, dependency audit, and 39 tests passed
+  (run `49381761831`).
+- CodeQL: run `49387053122` uploaded Actions and Python results successfully;
+  both reported zero results and no CodeQL alerts are open.
