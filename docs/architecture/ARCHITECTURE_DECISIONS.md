@@ -1,6 +1,6 @@
 # BEAD_IT Architecture Decision Record
 
-Status: Phase 1 backend vertical slice in progress
+Status: Phase 2 Executive Command Center implementation in progress
 Owner: Owl Eyes Consulting LLC
 
 ## Decisions

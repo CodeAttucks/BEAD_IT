@@ -33,3 +33,20 @@ the concurrent approval-decision regression, the Security Gate (secret
 detection, Bandit, and runtime/development dependency audit), and CodeQL for
 Actions and Python. No tests were skipped. One pytest warning was reported; the
 workflow outputs do not indicate a test failure.
+
+## Phase 2 implementation evidence
+
+| Check | Result | Evidence |
+|---|---|---|
+| Phase 2 unit calculations | Added; local execution unavailable | `tests/test_executive.py` covers schedule variance, forecast, budget reconciliation, KPI missing data, cycle detection, and critical path |
+| Targeted Phase 2 unit tests | Passed locally | 33 passed across `tests/test_executive.py` and `tests/test_controls.py` |
+| Python source compilation | Passed locally | `compileall` completed for `bead_api`, `bead_core`, `migrations`, and `tests` after the parameter-order fix |
+| FastAPI application import | Passed locally | `BEAD_IT` app imported at version `0.3.0` |
+| Alembic migration head | Passed locally | `0002_executive_command_center` is the only migration head |
+| Phase 2 PostgreSQL authorization | Added; local execution unavailable | `tests/test_tenant_api.py` covers cross-tenant work items, KPI missing values, cycle rejection, and export authorization |
+| Migration 0002 | Added; migration head verified | `migrations/versions/0002_executive_command_center.py` adds tenant RLS tables and phase 2 foreign-key constraints |
+| Frontend dashboard | Added; Node.js unavailable locally | `app/page.tsx` is a Next.js/TypeScript Recharts dashboard with executive, program-manager, and project-manager views |
+
+Python 3 and Node.js were unavailable in this workspace, so local Phase 2 test
+and build counts cannot be reported yet. A CI run must validate targeted and
+broad suites after this implementation PR is opened.

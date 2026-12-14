@@ -1,6 +1,19 @@
 # BEAD_IT
 BEAD_IT™ is an AI-powered broadband infrastructure management platform designed to streamline BEAD program execution, federal grant compliance, GIS mapping, construction monitoring, financial forecasting, cybersecurity, and infrastructure monetization through an Autonomous AI-PMO with human-in-the-loop governance.
 
+## Phase 2 Executive Command Center
+
+The v0.3.0 vertical slice adds tenant-scoped portfolio and program hierarchies,
+work breakdown schedules, dependencies and critical-path calculations,
+budget/commitment/actual/forecast reconciliation, change control, RAID records,
+contractor performance and invoices, executive escalations, KPI metadata, and
+role-scoped JSON/CSV exports. The dashboard is a Next.js/TypeScript UI using
+Recharts and provides executive, program-manager, and project-manager views.
+
+Synthetic data only is included. Consequential change, escalation, and invoice
+decisions require an authorized human identity. The API and PostgreSQL migration
+preserve tenant RLS and append-only audit events.
+
 ## Phase 1 backend foundation
 
 The current vertical slice provides a FastAPI API with provider-neutral OIDC

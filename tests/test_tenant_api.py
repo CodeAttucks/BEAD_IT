@@ -25,7 +25,27 @@ ADMIN_ENGINE = create_engine(settings.test_admin_database_url, pool_pre_ping=Tru
 def clean_database() -> Iterator[None]:
     with ADMIN_ENGINE.begin() as connection:
         connection.execute(
-            text("TRUNCATE TABLE audit_events, recommendations, projects CASCADE")
+            text(
+                """
+                TRUNCATE TABLE
+                    audit_events,
+                    recommendations,
+                    kpi_values,
+                    executive_escalations,
+                    contractor_invoices,
+                    contractor_performance,
+                    contractors,
+                    raid_items,
+                    change_requests,
+                    budget_records,
+                    schedule_dependencies,
+                    work_items,
+                    projects,
+                    programs,
+                    portfolios
+                CASCADE
+                """
+            )
         )
     yield
 
@@ -452,6 +472,94 @@ def test_non_human_identity_cannot_decide_recommendation(actor_context):
         f"/api/v1/recommendations/{uuid4()}/decision",
         json={"decision": "approved", "rationale": "automated"},
     )
+
+    assert response.status_code == 403
+
+
+def test_phase2_cross_tenant_work_item_is_denied(actor_context):
+    client, current = actor_context
+    project_id = uuid4()
+    seed_project(project_id, uuid4(), "Other tenant project")
+
+    response = client.post(
+        "/api/v1/work-items",
+        json={"project_id": str(project_id), "name": "Unauthorized synthetic work"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_phase2_cycle_rejection(actor_context):
+    client, current = actor_context
+    project_id = uuid4()
+    seed_project(project_id, current["actor"].tenant_id, "Synthetic project")
+    first = client.post(
+        "/api/v1/work-items",
+        json={"project_id": str(project_id), "name": "A", "duration_days": 1},
+    )
+    second = client.post(
+        "/api/v1/work-items",
+        json={"project_id": str(project_id), "name": "B", "duration_days": 1},
+    )
+    assert first.status_code == 201
+    assert second.status_code == 201
+
+    forward = client.post(
+        "/api/v1/schedule-dependencies",
+        json={
+            "predecessor_id": first.json()["id"],
+            "successor_id": second.json()["id"],
+        },
+    )
+    reverse = client.post(
+        "/api/v1/schedule-dependencies",
+        json={
+            "predecessor_id": second.json()["id"],
+            "successor_id": first.json()["id"],
+        },
+    )
+
+    assert forward.status_code == 201
+    assert reverse.status_code == 422
+    assert reverse.json()["detail"] == "Circular dependencies are not permitted"
+
+
+def test_phase2_kpi_missing_denominator_is_not_zero(actor_context):
+    client, current = actor_context
+    project_id = uuid4()
+    seed_project(project_id, current["actor"].tenant_id, "Synthetic project")
+
+    response = client.post(
+        "/api/v1/kpis",
+        json={
+            "project_id": str(project_id),
+            "code": "availability",
+            "reporting_period": "2026-Q4",
+            "calculation_method": "available_minutes / scheduled_minutes",
+            "source": "synthetic-observability",
+            "numerator": 100,
+            "denominator": None,
+            "missing_reason": "Scheduled minutes unavailable",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["value"] is None
+    assert response.json()["missing_reason"] == "Scheduled minutes unavailable"
+
+
+def test_phase2_export_requires_export_role(actor_context):
+    client, current = actor_context
+    project_id = uuid4()
+    seed_project(project_id, current["actor"].tenant_id, "Synthetic project")
+    current["actor"] = Actor(
+        subject="viewer",
+        tenant_id=current["actor"].tenant_id,
+        roles=frozenset({"viewer"}),
+        actor_type="human",
+    )
+
+    response = client.get(f"/api/v1/projects/{project_id}/export?format=json")
 
     assert response.status_code == 403
 
