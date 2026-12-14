@@ -42,8 +42,9 @@ workflow outputs do not indicate a test failure.
 | Composite tenant/project ownership | Passed in Security Gate | Cross-tenant composite project insert test passed |
 | KPI denominator missing behavior | Passed in Security Gate | Both numerator-present and numerator-missing zero-denominator cases passed |
 | Protected-operation role denial | Passed in Security Gate | Viewer denial coverage passed for change, RAID, budget, and escalation operations |
-| Security Gate full suite | Passed | 64 passed, 1 deprecation warning, run `49414996652` |
-| Frontend build | Passed locally | Next.js 16.5.1 production build passed; `npm ci` found 0 vulnerabilities |
+| Security Gate full suite | Passed | 64 passed, 1 deprecation warning, run `49415772687` |
+| Unit and PostgreSQL integration suite | Passed | 64 passed, 1 deprecation warning, run `49415772445` |
+| Frontend build | Passed in CI | Next.js 16.5.1 production build passed on Node 24.22.3; `npm ci` found 0 vulnerabilities, run `49415772445` |
 
 | Check | Result | Evidence |
 |---|---|---|
