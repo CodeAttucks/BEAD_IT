@@ -9,9 +9,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "BEAD_IT"
-    database_url: str = (
-        "postgresql+psycopg://beadit_app:change-me@localhost:5432/beadit"
-    )
+    database_url: str = "postgresql+psycopg://beadit_app@localhost:5432/beadit"
     migration_database_url: str | None = None
     test_admin_database_url: str | None = None
     oidc_issuer: str = ""
