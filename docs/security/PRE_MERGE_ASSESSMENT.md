@@ -23,12 +23,12 @@ independent technical/security review are still required.
 - The latest security baseline passed secret detection, Bandit, pip-audit, and
   the same 39 tests (run `49381761831`).
 - The PR revision passed 41 unit and PostgreSQL integration tests, with no
-  skipped tests and one warning (run `49389144399`); both approval regression
+  skipped tests and one warning (run `49389689738`); both approval regression
   tests passed.
 - The PR Security Gate passed secret detection, Bandit, runtime/development
-  dependency audit, and all 41 tests (run `49389144664`).
+  dependency audit, and all 41 tests (run `49389689655`).
 - CodeQL Actions and Python analyses passed on the PR revision (run
-  `49389136583`).
+  `49389682381`).
 - Default CodeQL setup passed for Actions and Python with the extended query suite
   (run `49387053122`); both analyses uploaded zero results and no CodeQL alerts
   are open.

@@ -26,7 +26,7 @@ characters, and tenant-session dependencies use function scope so transaction
 commit or rollback occurs before response transmission. Regression tests verify
 that invalid rationale creates neither an approval nor audit event, and that a
 transaction-cleanup failure does not return success. Both passed in PR CI run
-`49389144399`.
+`49389689738`.
 
 ## High
 
@@ -85,8 +85,8 @@ FedRAMP control assessment remain future work.
 ## Current CI evidence
 
 - Unit and PostgreSQL integration tests: 41 passed, 0 skipped, 1 warning (run
-  `49389144399`).
+  `49389689738`).
 - Security Gate: secret detection passed, Bandit reported no issues, dependency
   audit reported no known vulnerabilities, and 41 tests passed (run
-  `49389144664`).
-- CodeQL: Actions and Python analyses passed (run `49389136583`).
+  `49389689655`).
+- CodeQL: Actions and Python analyses passed (run `49389682381`).
