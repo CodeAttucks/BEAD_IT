@@ -3,7 +3,7 @@
 Branch: `codeattucks-fix-codeql-workflow`
 Target: `develop`
 Assessment date: 2026-12-14
-Baseline revision tested: `b2bcb136a7a7e925d7aa2261fc88d7eb7a884d4f`
+PR revision tested: `ec1cb0778fe630aa882fd60cb07b55936f42e0e9`
 CodeQL failure revision: `f10e87ffd21149ef6d194a78bd01cf4bca3b0622`
 
 ## Recommendation: NO-GO
@@ -22,13 +22,14 @@ independent technical/security review are still required.
   with one warning and no skipped tests (run `49381761902`).
 - The latest security baseline passed secret detection, Bandit, pip-audit, and
   the same 39 tests (run `49381761831`).
-- The PR revision passed 44 unit and PostgreSQL integration tests, with no
-  skipped tests and one warning (run `49393735896`); approval transaction,
-  request body size, and unknown-JWKS-key regression tests passed.
+- The PR revision passed 45 unit and PostgreSQL integration tests, with no
+  skipped tests and one warning (run `49395724150`); approval transaction,
+  request body size, unknown-JWKS-key, and concurrent-approval regression tests
+  passed.
 - The PR Security Gate passed secret detection, Bandit, runtime/development
-  dependency audit, and all 44 tests (run `49393735943`).
+  dependency audit, and all 45 tests (run `49395724157`).
 - CodeQL Actions and Python analyses passed on the PR revision (run
-  `49393725990`).
+  `49395714919`).
 - Default CodeQL setup passed for Actions and Python with the extended query suite
   (run `49387053122`); both analyses uploaded zero results and no CodeQL alerts
   are open.
@@ -46,6 +47,10 @@ independent technical/security review are still required.
   middleware rejects bodies over 1 MiB before FastAPI parses them.
 - The unknown-JWT-key resource-consumption finding is resolved in the PR
   revision: JWKS forced refreshes are shared and rate-limited per verifier.
+- The concurrent-approval TOCTOU finding is resolved in the PR revision: the
+  tenant-scoped approval query locks the recommendation row, and PostgreSQL
+  integration coverage verifies a competing committed decision wins without an
+  extra approval event.
 - No common credential/private-key patterns were found by the limited tracked-file
   and Git-history scan; this does not prove that no secret exists.
 

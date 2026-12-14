@@ -46,6 +46,18 @@ unauthorized after the bounded lookup. A regression test verifies that distinct
 unknown key IDs cause at most one forced refresh during the interval; the full
 OIDC suite passed in PR CI run `49393735896`.
 
+### SEC-012 - Concurrent approval decisions could overwrite each other (resolved)
+
+The approval endpoint previously read a recommendation's `pending` status
+without locking the row. Concurrent approvers could both pass the status check,
+then persist conflicting decisions and audit events. The tenant-scoped
+recommendation query now acquires a PostgreSQL row lock with
+`SELECT ... FOR UPDATE`, holding it through the request transaction. A
+PostgreSQL regression test races an API approval against a competing committed
+rejection and verifies the API returns 409, the rejection remains persisted,
+and no approval decision event is added. The test passed in PR CI run
+`49395724150`.
+
 ## High
 
 ### SEC-002 - Native secret scanning is disabled
@@ -102,9 +114,8 @@ FedRAMP control assessment remain future work.
 
 ## Current CI evidence
 
-- Unit and PostgreSQL integration tests: 44 passed, 0 skipped, 1 warning (run
-  `49393735896`).
+- Unit and PostgreSQL integration tests: 45 passed, 0 skipped, 1 warning (run
+  `49395724150`).
 - Security Gate: secret detection passed, Bandit reported no issues, dependency
-  audit reported no known vulnerabilities, and 44 tests passed (run
-  `49393735943`).
-- CodeQL: Actions and Python analyses passed (run `49393725990`).
+  audit passed, and 45 tests passed (run `49395724157`).
+- CodeQL: Actions and Python analyses passed (run `49395714919`).
