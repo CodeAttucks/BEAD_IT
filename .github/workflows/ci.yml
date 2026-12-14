@@ -44,14 +44,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Configure Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # actions/setup-node v4.4.0 immutable commit
-        with:
-          node-version: "20"
-          cache: "npm"
-
       - name: Install locked frontend dependencies
-        run: npm ci
+        run: |
+          node --version
+          npm --version
+          npm ci
 
       - name: Build frontend dashboard
         run: npm run build
