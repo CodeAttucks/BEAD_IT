@@ -4,14 +4,14 @@ This register is a readiness baseline, not evidence of FedRAMP compliance or aut
 
 | Control | Implementation | Evidence source | Verification status |
 |---|---|---|---|
-| AC-3 Access Enforcement | OIDC role checks and PostgreSQL tenant RLS | `tests/test_tenant_api.py` | Implemented; CI verification pending |
+| AC-3 Access Enforcement | OIDC role checks and PostgreSQL tenant RLS | `tests/test_tenant_api.py`; CI run 49217547916 | Verified for this slice |
 | AC-5 Separation of Duties | Pull request review and CODEOWNERS | Branch protection and review history | Not enforced; private-repo plan limitation |
 | AC-6 Least Privilege | Workflow permissions and role design | Workflow YAML and repository settings | Partial |
-| AU-2/AU-12 Audit Events | Tenant-scoped immutable application events | `audit_events` migration and approval tests | Implemented; retention/operations pending |
+| AU-2/AU-12 Audit Events | Tenant-scoped immutable application events | `audit_events` migration and CI integration tests | Verified for this slice; retention/operations pending |
 | CM-3, CM-5, CM-6 Change Control | Protected branches and reviewed changes | Pull request history | Not enforced; private-repo plan limitation |
-| IA-5 Authenticator Management | Signed OIDC JWT validation with issuer, audience, and JWKS | `tests/test_oidc_security.py` | Implemented; provider federation pending |
-| RA-5 Vulnerability Monitoring | CodeQL, Bandit, pip-audit, Dependabot | Security workflow runs | Not verified |
-| SA-11 Developer Testing | PostgreSQL integration and unit tests in CI | GitHub Actions run results | Pending this branch |
+| IA-5 Authenticator Management | Signed OIDC JWT validation with issuer, audience, JWKS, and mapped claims | `tests/test_oidc_security.py`; CI run 49217547916 | Verified with synthetic tokens; provider federation pending |
+| RA-5 Vulnerability Monitoring | Bandit, pip-audit, CodeQL workflow, Dependabot | Security run 49217547869; CodeQL run 49217547889 | Bandit/pip-audit pass; CodeQL upload unavailable because code scanning is disabled |
+| SA-11 Developer Testing | PostgreSQL integration and unit tests in CI | GitHub Actions run 49217547916 | 39 tests passed |
 | SI-2 Flaw Remediation | Dependabot and remediation backlog | Dependabot alerts and PRs | Not implemented |
 | SI-4 System Monitoring | Datadog and OpenTelemetry roadmap | Production integration evidence | Not implemented |
 | CA-7 Continuous Monitoring | Scheduled workflows | Scheduled workflow executions | Not verified |
@@ -19,6 +19,8 @@ This register is a readiness baseline, not evidence of FedRAMP compliance or aut
 ## Licensing and implementation limitations
 
 - Advanced private-repository security features depend on GitHub plan and organization licensing.
+- Native secret scanning is disabled for this private repository; CodeQL scan uploads
+  are blocked until code scanning is enabled.
 - Repository controls do not prove runtime, infrastructure, tenant, or AI-agent controls.
 - Formal system categorization, SSP, control implementation statements, POA&M,
   evidence collection, and authorization assessment remain future work.

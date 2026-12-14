@@ -1,69 +1,73 @@
 # Security Findings
 
-## Critical
+Assessment updated: 2026-12-14
+
+## Resolved
 
 ### SEC-001 - Repository visibility was public
 
-At the initial review, the repository API reported `visibility: public`. A later
-verification on 2026-12-13 reported `visibility: private`.
-
-Status: Resolved for source visibility. Continue to verify before publishing new
-proprietary work.
-
-### SEC-002 - GitHub Actions allowed actions are unrestricted
-
-The repository API reports `allowed_actions: all`. Confirmed risk: unapproved
-third-party actions can execute in CI.
-
-Required action: restrict GitHub Actions to verified actions and pin approved
-third-party actions to immutable SHAs.
-
-### SEC-007 - Protected branch rules unavailable on current plan
-
-The GitHub API returned HTTP 403 for `develop` branch protection with the message
-that GitHub Pro or a public repository is required. The repository is private by
-design, so changing visibility is not an acceptable workaround.
-
-Required action: use an eligible GitHub plan or an organization ruleset that
-supports private repositories; preserve human review and check requirements.
+The repository was previously reported public. The current repository API reports
+`visibility: private`. Continue verifying this before publishing proprietary code.
 
 ## High
 
-### SEC-003 - Required check names are not verified
+### SEC-002 - Native secret scanning is disabled
 
-No successful workflow run proves the `BEAD_IT Security Gate` or `Unit tests`
-check exists on `develop`. Adding the check as required before first success could
-block merges.
+The current repository API returns `security_and_analysis: null`; the secret
+scanning alerts endpoint returns HTTP 404 and says secret scanning is disabled.
+Push protection cannot be confirmed. The CI secret-detection job passed, but it
+does not block a push in the way native push protection does.
 
-Required action: run workflows, verify exact check names, then configure branch
-requirements.
+Required action: have an authorized repository owner check plan eligibility and
+enable secret scanning and push protection if available.
 
-### SEC-004 - Independent reviewer availability not confirmed
+### SEC-003 - CodeQL code scanning is disabled
 
-Branch protection requires one review, but an independently authorized reviewer
-is not confirmed.
+The CodeQL action runs analysis but fails because code scanning is not enabled for
+the repository. The alerts API returns HTTP 403. No CodeQL results are available.
 
-Required action: assign and confirm a CODEOWNERS reviewer before enforcing
-independent approval.
+Required action: have an authorized owner enable code scanning if the private
+repository plan supports it. Do not suppress the workflow failure.
+
+### SEC-004 - GitHub Actions allow all actions
+
+The repository API reports `allowed_actions: all`.
+
+Required action: restrict Actions to reviewed sources and keep third-party workflow
+actions pinned to verified immutable SHAs.
+
+### SEC-005 - Private branch protection is unavailable on the current plan
+
+The GitHub API returns HTTP 403 for `develop` branch protection and reports that
+GitHub Pro or a public repository is required. The repository must remain private.
+
+Required action: use an eligible plan or private-repository ruleset. Do not change
+visibility as a workaround.
+
+### SEC-006 - Database tenant context is application-controlled
+
+PostgreSQL RLS uses a transaction-local custom setting set by the API. This
+protects against accidental unscoped queries when the API sets context, but an
+attacker holding the application DB credential can set another tenant context.
+
+Required action: reassess this threat before production and restrict database
+credential exposure. Integration tests verify isolation under normal API use.
 
 ## Medium
 
-### SEC-005 - Application test suite absent
+### SEC-007 - Live identity-provider federation is not verified
 
-No test suite is present in the inspected baseline.
+OIDC JWT verification and Keycloak-style nested role claim mapping are tested with
+synthetic signed tokens. No live Keycloak or Entra tenant is configured or tested.
 
-Required action: add focused unit and integration tests before release milestones.
+### SEC-008 - Broader product controls remain unimplemented
 
-### SEC-006 - Native security licensing limitations
+PostGIS, frontend authorization, deployment hardening, monitoring, and a formal
+FedRAMP control assessment remain future work.
 
-Private-repository CodeQL and advanced security features depend on GitHub plan
-and licensing.
+## Current CI evidence
 
-Required action: document organization plan and enabled feature status.
-
-## Initial workflow defects corrected
-
-- `.env.example` is excluded from detect-secrets because it contains safe placeholders.
-- CodeQL is conditional until application source exists, preventing false failure
-  on the documentation-only baseline.
-- CI remains intentionally blocking until a real application test suite is present.
+- Unit and PostgreSQL integration tests: passed, 39 tests.
+- Security Gate: passed, including secret detection, Bandit, and dependency audit.
+- CodeQL: failed because repository code scanning is disabled; no findings were
+  uploaded or assessed.
