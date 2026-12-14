@@ -2,13 +2,13 @@
 
 ## Critical
 
-### SEC-001 - Repository is public
+### SEC-001 - Repository visibility was public
 
-The repository API reports `visibility: public`. Confirmed risk: proprietary source
-and future data could be publicly accessible.
+At the initial review, the repository API reported `visibility: public`. A later
+verification on 2026-12-13 reported `visibility: private`.
 
-Required action: change repository visibility to private under authorized
-administrative control.
+Status: Resolved for source visibility. Continue to verify before publishing new
+proprietary work.
 
 ### SEC-002 - GitHub Actions allowed actions are unrestricted
 
@@ -17,6 +17,15 @@ third-party actions can execute in CI.
 
 Required action: restrict GitHub Actions to verified actions and pin approved
 third-party actions to immutable SHAs.
+
+### SEC-007 - Protected branch rules unavailable on current plan
+
+The GitHub API returned HTTP 403 for `develop` branch protection with the message
+that GitHub Pro or a public repository is required. The repository is private by
+design, so changing visibility is not an acceptable workaround.
+
+Required action: use an eligible GitHub plan or an organization ruleset that
+supports private repositories; preserve human review and check requirements.
 
 ## High
 

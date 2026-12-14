@@ -4,14 +4,14 @@ This register is a readiness baseline, not evidence of FedRAMP compliance or aut
 
 | Control | Implementation | Evidence source | Verification status |
 |---|---|---|---|
-| AC-3 Access Enforcement | Planned tenant and application authorization | Application tests and access logs | Not implemented |
-| AC-5 Separation of Duties | Pull request review and CODEOWNERS | Branch protection and review history | Partial |
+| AC-3 Access Enforcement | OIDC role checks and PostgreSQL tenant RLS | `tests/test_tenant_api.py` | Implemented; CI verification pending |
+| AC-5 Separation of Duties | Pull request review and CODEOWNERS | Branch protection and review history | Not enforced; private-repo plan limitation |
 | AC-6 Least Privilege | Workflow permissions and role design | Workflow YAML and repository settings | Partial |
-| AU-2/AU-12 Audit Events | GitHub and planned application audit logs | GitHub audit and application evidence | Partial |
-| CM-3, CM-5, CM-6 Change Control | Protected branches and reviewed changes | Pull request history | Partial |
-| IA-5 Authenticator Management | Secret scanning and OIDC design | Security settings and secret scans | Partial |
+| AU-2/AU-12 Audit Events | Tenant-scoped immutable application events | `audit_events` migration and approval tests | Implemented; retention/operations pending |
+| CM-3, CM-5, CM-6 Change Control | Protected branches and reviewed changes | Pull request history | Not enforced; private-repo plan limitation |
+| IA-5 Authenticator Management | Signed OIDC JWT validation with issuer, audience, and JWKS | `tests/test_oidc_security.py` | Implemented; provider federation pending |
 | RA-5 Vulnerability Monitoring | CodeQL, Bandit, pip-audit, Dependabot | Security workflow runs | Not verified |
-| SA-11 Developer Testing | CI and security workflows | GitHub Actions results | Not verified |
+| SA-11 Developer Testing | PostgreSQL integration and unit tests in CI | GitHub Actions run results | Pending this branch |
 | SI-2 Flaw Remediation | Dependabot and remediation backlog | Dependabot alerts and PRs | Not implemented |
 | SI-4 System Monitoring | Datadog and OpenTelemetry roadmap | Production integration evidence | Not implemented |
 | CA-7 Continuous Monitoring | Scheduled workflows | Scheduled workflow executions | Not verified |
