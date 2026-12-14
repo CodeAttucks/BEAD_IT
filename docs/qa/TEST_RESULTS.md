@@ -36,6 +36,15 @@ workflow outputs do not indicate a test failure.
 
 ## Phase 2 implementation evidence
 
+| Remediation check | Result | Evidence |
+|---|---|---|
+| CI grant root cause | Fixed | Migration 0002 and CI/Security workflows grant least-privilege DML to `beadit_app` |
+| Composite tenant/project ownership | Passed in Security Gate | Cross-tenant composite project insert test passed |
+| KPI denominator missing behavior | Passed in Security Gate | Both numerator-present and numerator-missing zero-denominator cases passed |
+| Protected-operation role denial | Passed in Security Gate | Viewer denial coverage passed for change, RAID, budget, and escalation operations |
+| Security Gate full suite | Passed | 64 passed, 1 deprecation warning, run `49414996652` |
+| Frontend build | Passed locally | Next.js 16.5.1 production build passed; `npm ci` found 0 vulnerabilities |
+
 | Check | Result | Evidence |
 |---|---|---|
 | Phase 2 unit calculations | Added; local execution unavailable | `tests/test_executive.py` covers schedule variance, forecast, budget reconciliation, KPI missing data, cycle detection, and critical path |
