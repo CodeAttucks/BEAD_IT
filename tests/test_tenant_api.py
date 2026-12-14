@@ -380,6 +380,10 @@ def test_concurrent_decision_observes_committed_status(actor_context, monkeypatc
                 SELECT actor_subject, action
                 FROM audit_events
                 WHERE resource_id = :id
+                  AND action IN (
+                      'recommendation.approved',
+                      'recommendation.rejected'
+                  )
                 """
             ),
             {"id": recommendation_id},
