@@ -201,7 +201,7 @@ def decide_recommendation(
         select(Recommendation).where(
             Recommendation.id == recommendation_id,
             Recommendation.tenant_id == actor.tenant_id,
-        )
+        ).with_for_update()
     )
     if recommendation is None:
         raise HTTPException(status_code=404, detail="Recommendation not found")

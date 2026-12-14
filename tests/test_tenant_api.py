@@ -1,10 +1,13 @@
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from bead_api.api import app
 from bead_api.config import settings
@@ -256,6 +259,133 @@ def test_recommendation_needs_distinct_human_approver_and_audit(actor_context):
         ).one()
     assert event.actor_subject == "independent-approver-1"
     assert event.details["rationale"] == decision["rationale"]
+
+
+def test_concurrent_decision_observes_committed_status(actor_context, monkeypatch):
+    client, current = actor_context
+    recommendation_id = create_pending_recommendation(
+        client, current, "synthetic-evidence-concurrent"
+    )
+    recommendation_id = str(recommendation_id)
+    tenant_id = current["actor"].tenant_id
+
+    connection = ADMIN_ENGINE.connect()
+    transaction = connection.begin()
+    connection.execute(
+        text("SELECT id FROM recommendations WHERE id = :id FOR UPDATE"),
+        {"id": recommendation_id},
+    ).one()
+
+    select_started = Event()
+    select_completed = Event()
+    original_scalar = Session.scalar
+
+    def observe_decision_select(session, statement, *args, **kwargs):
+        if "recommendations" in str(statement).lower():
+            select_started.set()
+            result = original_scalar(session, statement, *args, **kwargs)
+            select_completed.set()
+            return result
+        return original_scalar(session, statement, *args, **kwargs)
+
+    monkeypatch.setattr(Session, "scalar", observe_decision_select)
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            response_future = executor.submit(
+                client.post,
+                f"/api/v1/recommendations/{recommendation_id}/decision",
+                json={
+                    "decision": "approved",
+                    "rationale": "Competing synthetic approval",
+                },
+            )
+            query_started = select_started.wait(timeout=5)
+            query_completed_while_locked = (
+                select_completed.wait(timeout=0.2) if query_started else False
+            )
+
+            connection.execute(
+                text(
+                    """
+                    UPDATE recommendations
+                    SET status = 'rejected',
+                        reviewed_by = :subject,
+                        decision_rationale = :rationale,
+                        reviewed_at = now()
+                    WHERE id = :id
+                    """
+                ),
+                {
+                    "id": recommendation_id,
+                    "subject": "competing-approver",
+                    "rationale": "Competing synthetic rejection",
+                },
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO audit_events (
+                        tenant_id,
+                        actor_subject,
+                        action,
+                        resource_type,
+                        resource_id,
+                        details
+                    )
+                    VALUES (
+                        :tenant_id,
+                        :subject,
+                        'recommendation.rejected',
+                        'recommendation',
+                        :id,
+                        CAST(:details AS jsonb)
+                    )
+                    """
+                ),
+                {
+                    "tenant_id": str(tenant_id),
+                    "subject": "competing-approver",
+                    "id": recommendation_id,
+                    "details": '{"rationale":"Competing synthetic rejection"}',
+                },
+            )
+            transaction.commit()
+            response = response_future.result(timeout=10)
+    finally:
+        if transaction.is_active:
+            transaction.rollback()
+        connection.close()
+
+    assert query_started
+    assert not query_completed_while_locked
+    assert response.status_code == 409
+    with ADMIN_ENGINE.connect() as verify_connection:
+        recommendation = verify_connection.execute(
+            text(
+                """
+                SELECT status, reviewed_by
+                FROM recommendations
+                WHERE id = :id
+                """
+            ),
+            {"id": recommendation_id},
+        ).one()
+        events = verify_connection.execute(
+            text(
+                """
+                SELECT actor_subject, action
+                FROM audit_events
+                WHERE resource_id = :id
+                """
+            ),
+            {"id": recommendation_id},
+        ).all()
+    assert recommendation.status == "rejected"
+    assert recommendation.reviewed_by == "competing-approver"
+    assert [(event.actor_subject, event.action) for event in events] == [
+        ("competing-approver", "recommendation.rejected")
+    ]
 
 
 def test_decision_rejects_nul_rationale_without_approval_or_audit(actor_context):
