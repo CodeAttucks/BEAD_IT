@@ -1,6 +1,6 @@
 # BEAD_IT Architecture Decision Record
 
-Status: Phase 0 baseline
+Status: Phase 1 backend vertical slice in progress
 Owner: Owl Eyes Consulting LLC
 
 ## Decisions
@@ -17,6 +17,10 @@ Owner: Owl Eyes Consulting LLC
 7. Tribal data remains tenant-controlled and subject to explicit data sovereignty
    requirements.
 8. Repository security controls are development safeguards, not FedRAMP authorization.
+9. API authentication uses provider-neutral OIDC JWT validation. Claim paths are
+   configurable for Keycloak-compatible development and Entra-compatible deployment.
+10. PostgreSQL RLS is enforced using a transaction-local tenant identifier and a
+    non-superuser application database role.
 
 ## Phase 0 baseline
 
@@ -24,7 +28,11 @@ Owner: Owl Eyes Consulting LLC
   automation, secret detection, pre-commit hooks, and CI are the initial controls.
 - GitHub Enterprise license, organization policy, and availability determine native
   secret scanning and push protection behavior.
-- The application architecture has not yet been implemented in this repository.
+- A FastAPI project/recommendation API and PostgreSQL migration are implemented.
+- PostGIS, the Next.js application, deployed Keycloak federation, and production
+  infrastructure are not yet implemented.
+- The GitHub Actions integration tests use PostgreSQL and a restricted application
+  role. Local validation requires an installed Python runtime and PostgreSQL service.
 
 ## Consequential decisions
 

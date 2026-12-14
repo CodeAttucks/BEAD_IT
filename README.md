@@ -1,6 +1,46 @@
 # BEAD_IT
 BEAD_IT™ is an AI-powered broadband infrastructure management platform designed to streamline BEAD program execution, federal grant compliance, GIS mapping, construction monitoring, financial forecasting, cybersecurity, and infrastructure monetization through an Autonomous AI-PMO with human-in-the-loop governance.
 
+## Phase 1 backend foundation
+
+The current vertical slice provides a FastAPI API with provider-neutral OIDC
+JWT validation, role checks, PostgreSQL row-level tenant isolation, project
+records, evidence-backed recommendations, independent human approval, and
+append-only audit events. OIDC claim paths are configurable for Keycloak-style
+realm roles or Entra-compatible token claims. No identity-provider secrets or
+production tenant data are included.
+
+PostGIS, the Next.js frontend, production identity-provider federation,
+infrastructure deployment, and FedRAMP authorization remain out of scope for
+this backend slice.
+
+### Local development
+
+1. Create a PostgreSQL database and separate migration/application roles. The
+   migration role must be able to create the schema objects; the application
+   role should receive only the table privileges required by the API.
+2. Copy `.env.example` to `.env` and set authorized local OIDC issuer, audience,
+   JWKS URL, and tenant/role/actor-type claim mappings.
+3. Install dependencies and apply the migration:
+
+   ```powershell
+   python -m pip install -r requirements-dev.txt
+   python -m alembic upgrade head
+   python -m uvicorn bead_api.api:app --reload
+   ```
+
+4. Run unit and PostgreSQL integration tests:
+
+   ```powershell
+   python -m pytest -q
+   ```
+
+The tests require a migrated PostgreSQL database and an administrative test
+connection in `TEST_ADMIN_DATABASE_URL`. Integration checks use a separate
+non-superuser `DATABASE_URL` role so PostgreSQL RLS is actually enforced.
+The test administrator connection is for synthetic local tests only and must
+never be configured as the deployed application identity.
+
 ## Development baseline
 
 BEAD_IT is proprietary software owned by Owl Eyes Consulting LLC. Development

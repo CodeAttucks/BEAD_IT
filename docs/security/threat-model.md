@@ -20,6 +20,8 @@ are not yet implemented.
 ## Required mitigations
 
 - Server-side tenant authorization for every read and mutation.
+- PostgreSQL RLS uses a transaction-local tenant context and a non-superuser
+  application role; integration tests verify read and write isolation.
 - Secret scanning, push protection, gitleaks, and restricted repository access.
 - Least-privilege workflow tokens and immutable pinned third-party actions.
 - Human approval gates for funding, procurement, contracts, and reporting.
@@ -33,3 +35,9 @@ are not yet implemented.
 Repository controls do not establish runtime security or FedRAMP compliance.
 Cross-tenant isolation, prompt-injection defenses, and formal evidence retention
 require implementation and testing during later phases.
+
+The current PostgreSQL RLS context is a custom transaction setting controlled by
+the application. It protects against accidental unscoped queries when the trusted
+API sets the context correctly, but a party holding the application database
+credential could set another tenant context directly. Credential compromise and
+hostile database clients are not mitigated by this initial RLS pattern.

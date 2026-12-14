@@ -1,52 +1,68 @@
 # Pre-Merge Security and Architecture Readiness
 
-Branch: `security/devsecops`
+Branch: `feature/enterprise-foundation`
 Target: `develop`
-Assessment date: 2026-12-13
+Assessment date: 2026-12-14
+Revision tested: `e0dbba5f5c00640472a82b2a3aaded4144ae4ab8`
 
 ## Recommendation: NO-GO
 
-The branch establishes a useful baseline but cannot merge yet because critical
-repository findings are unresolved.
+The backend vertical slice is implemented and its unit/integration and security
+checks pass. Do not merge yet: native secret scanning and CodeQL code scanning
+are unavailable for this private repository on the current Free plan, and branch
+protection is not available on that plan. GitHub Actions is restricted to the
+verified SHA-pinned actions used by the workflows.
 
-## Critical findings
+## Verified
 
-1. The repository is public. This conflicts with the private-repository requirement
-   and the confidentiality of BEAD_IT intellectual property.
-2. GitHub Actions permits all actions. This does not meet least privilege.
-3. Unit tests are failing because the repository has no application test suite.
-   Security status checks and required branch checks require successful execution
-   before they are configured as merge requirements.
+- Repository visibility is private.
+- Phase 0 merge `387d052d89ac8a01d98b9a741e6916b3f4f5d442` is present in `develop`.
+- The named Phase 1 overlay ZIP was not found in the authorized workspace.
+- The unit and PostgreSQL integration test workflow passed: 39 tests (run
+  `49220341562`).
+- The security gate passed, including secret detection, Bandit, and pip-audit
+  (run `49220341677`).
+- PostgreSQL tests use a non-superuser application role and verified tenant RLS,
+  cross-tenant access denial, approval separation, and audit immutability.
+- GitHub Actions workflow check names and the PR target are confirmed.
+- Repository Actions policy permits only the exact verified SHA-pinned actions
+  referenced by the CI, security, and CodeQL workflows.
+- No common credential/private-key patterns were found by the limited tracked-file
+  and Git-history scan; this does not prove that no secret exists.
 
-## Verified controls
+## High findings
 
-- Secret scanning is enabled.
-- Secret scanning push protection is enabled.
-- Main and develop block force pushes and branch deletion.
-- Both branches require one approving pull request review.
-- Main and develop dismiss stale approvals and require conversation resolution.
-- The current tracked history and worktree contain no common credential or private
-  key patterns found by the limited pattern scan.
-- Third-party actions in new workflows are pinned to immutable commit SHAs.
-- Pending changes pass `git diff --check`.
+1. The repository API reports secret scanning disabled (`security_and_analysis:
+   null`; alerts endpoint: HTTP 404). The account plan is Free; enabling native
+   secret scanning and push protection for this private repository requires a
+   paid security entitlement. Push protection cannot be confirmed.
+2. The CodeQL v4 workflow reaches analysis but fails because code scanning is not
+   enabled for this repository (run `49220341591`; no results were uploaded).
+   Enabling it for this private repository requires a paid security entitlement.
+3. GitHub branch-protection API returns HTTP 403 for private-repository branch
+   protection on the current plan. PR approvals and required checks therefore
+   cannot be enforced through that mechanism.
+4. The RLS transaction context is set by the application; someone with the
+   application database credential can set another tenant context directly.
 
-## Not verified
+## Not implemented or verified
 
-- Bandit and pip-audit results in the rerun.
-- Application test behavior beyond the confirmed absence of tests.
-- CodeQL analysis until Python or JavaScript application source exists.
-- YAML parsing by a local parser.
-- Independent approval identity and CODEOWNERS enforcement.
-- Repository license and subscription behavior.
-- GitHub history beyond patterns detectable by the local review.
+- Live Keycloak or Entra ID federation and production token claim configuration.
+- PostGIS schema, GIS queries, Next.js frontend, and frontend build.
+- Production deployment, infrastructure, vulnerability response SLAs, or FedRAMP
+  authorization.
+- Independent reviewer assignment and required review enforcement.
+- Local test execution; Python, Docker, and PostgreSQL tools are unavailable here.
 
-## Required before merge
+## Required before merge or release
 
-1. Change the repository to private with product-owner authorization.
-2. Restrict GitHub Actions to approved organizations or actions.
-3. Run all workflows successfully on the target branch.
-4. Add at least one application test and make CI pass.
-5. Configure required status checks only after successful executions.
-6. Assign an authorized independent reviewer.
-7. Review the final diff and resolve review conversations.
-8. Obtain explicit security and product-owner approval.
+1. Obtain product-owner approval and a paid security entitlement before enabling
+   native secret scanning/push protection or CodeQL for this private repository.
+2. Keep the Actions allowlist limited to verified SHA-pinned workflow actions.
+3. Enable an eligible private-repository branch ruleset or protection plan and
+   require review and successful checks.
+4. Obtain independent technical/security review.
+5. Decide whether the application-database-credential threat requires a stronger
+   tenant context mechanism before production.
+6. Implement PostGIS, frontend, live OIDC provider integration, and their tests
+   before claiming the broader Phase 1 foundation complete.
