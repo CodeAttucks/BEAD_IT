@@ -1,7 +1,7 @@
 # BEAD_IT Development Status
 
 Updated: 2026-12-14
-Current branch: `feature/enterprise-foundation`
+Current branch: `codeattucks-fix-codeql-workflow`
 Target: `develop`
 Release: `v0.2.0` (in progress; not released)
 
@@ -10,10 +10,11 @@ Release: `v0.2.0` (in progress; not released)
 Status: merged to `develop`.
 
 - Private repository visibility verified.
-- CI, security gate, CodeQL workflow, dependency automation, and governance files
-  exist.
-- Native secret scanning, push protection, and CodeQL code scanning are unavailable
-  for this private repository on the current Free plan.
+- CI, security gate, default CodeQL setup, dependency automation, and governance
+  files exist.
+- Native secret scanning and push protection are unavailable for this private
+  repository on the current Free plan. CodeQL default setup covers Actions and
+  Python with the extended query suite.
 - GitHub Actions is restricted to the exact verified SHA-pinned actions used by
   the workflows.
 - Branch protection is unavailable for this private repository on the current plan.
@@ -27,10 +28,16 @@ Status: partial backend vertical slice in draft PR #3.
   validation implemented.
 - PostgreSQL tenant RLS, recommendation evidence references, independent human
   approval, and append-only audit events implemented.
-- CI passed 39 unit/PostgreSQL integration tests (run `49220341562`) and the
-  security gate (run `49220341677`) on the CodeQL v4 revision.
-- CodeQL analysis reached upload but failed because repository code scanning is
-  disabled (run `49220341591`).
+- CI passed 39 unit/PostgreSQL integration tests with one warning (run
+  `49381761902`, revision `b2bcb136a7a7e925d7aa2261fc88d7eb7a884d4f`); no tests
+  were skipped.
+- The security gate passed secret detection, Bandit, dependency auditing, and the
+  same 39 tests (run `49381761831`).
+- A prior advanced CodeQL run conflicted with default setup (run `49353473390`).
+  Default setup was configured for Actions and Python with extended queries; the
+  latest run uploaded both analyses successfully with zero results (run
+  `49387053122`).
+- CI/security workflow edits on this branch still require a PR run.
 - Live Keycloak/Entra federation, PostGIS, Next.js frontend, production deployment,
   and complete enterprise acceptance testing remain open.
 - The named Phase 1 overlay ZIP was not present in the workspace.

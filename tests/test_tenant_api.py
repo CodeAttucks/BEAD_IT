@@ -1,13 +1,17 @@
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
 from bead_api.api import app
 from bead_api.config import settings
+from bead_api.database import get_tenant_session
 from bead_api.security import Actor, get_current_actor
 
 
@@ -53,6 +57,59 @@ def seed_project(project_id: UUID, tenant_id: UUID, name: str) -> None:
             ),
             {"id": project_id, "tenant_id": tenant_id, "name": name},
         )
+
+
+def create_pending_recommendation(client, current, evidence_ref: str) -> str:
+    project_id = uuid4()
+    seed_project(project_id, current["actor"].tenant_id, "Tenant A project")
+    response = client.post(
+        "/api/v1/recommendations",
+        json={
+            "project_id": str(project_id),
+            "source_evidence_ref": evidence_ref,
+            "model_version": "rule-engine-0.1",
+            "rationale": "Synthetic recommendation rationale",
+        },
+    )
+    assert response.status_code == 201
+    current["actor"] = Actor(
+        subject="independent-approver-1",
+        tenant_id=current["actor"].tenant_id,
+        roles=frozenset({"approver"}),
+        actor_type="human",
+    )
+    return response.json()["id"]
+
+
+def assert_recommendation_is_pending_without_approval_event(
+    recommendation_id: str,
+) -> None:
+    with ADMIN_ENGINE.connect() as connection:
+        recommendation = connection.execute(
+            text(
+                """
+                SELECT status, reviewed_by, decision_rationale
+                FROM recommendations
+                WHERE id = :id
+                """
+            ),
+            {"id": recommendation_id},
+        ).one()
+        approval_events = connection.execute(
+            text(
+                """
+                SELECT count(*)
+                FROM audit_events
+                WHERE resource_id = :id AND action = 'recommendation.approved'
+                """
+            ),
+            {"id": recommendation_id},
+        ).scalar_one()
+
+    assert recommendation.status == "pending"
+    assert recommendation.reviewed_by is None
+    assert recommendation.decision_rationale is None
+    assert approval_events == 0
 
 
 def test_rls_hides_rows_when_tenant_context_is_not_set():
@@ -202,6 +259,184 @@ def test_recommendation_needs_distinct_human_approver_and_audit(actor_context):
         ).one()
     assert event.actor_subject == "independent-approver-1"
     assert event.details["rationale"] == decision["rationale"]
+
+
+def test_concurrent_decision_observes_committed_status(actor_context, monkeypatch):
+    client, current = actor_context
+    recommendation_id = create_pending_recommendation(
+        client, current, "synthetic-evidence-concurrent"
+    )
+    recommendation_id = str(recommendation_id)
+    tenant_id = current["actor"].tenant_id
+
+    connection = ADMIN_ENGINE.connect()
+    transaction = connection.begin()
+    connection.execute(
+        text("SELECT id FROM recommendations WHERE id = :id FOR UPDATE"),
+        {"id": recommendation_id},
+    ).one()
+
+    select_started = Event()
+    select_completed = Event()
+    original_scalar = Session.scalar
+
+    def observe_decision_select(session, statement, *args, **kwargs):
+        if "recommendations" in str(statement).lower():
+            select_started.set()
+            result = original_scalar(session, statement, *args, **kwargs)
+            select_completed.set()
+            return result
+        return original_scalar(session, statement, *args, **kwargs)
+
+    monkeypatch.setattr(Session, "scalar", observe_decision_select)
+
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            response_future = executor.submit(
+                client.post,
+                f"/api/v1/recommendations/{recommendation_id}/decision",
+                json={
+                    "decision": "approved",
+                    "rationale": "Competing synthetic approval",
+                },
+            )
+            query_started = select_started.wait(timeout=5)
+            query_completed_while_locked = (
+                select_completed.wait(timeout=0.2) if query_started else False
+            )
+
+            connection.execute(
+                text(
+                    """
+                    UPDATE recommendations
+                    SET status = 'rejected',
+                        reviewed_by = :subject,
+                        decision_rationale = :rationale,
+                        reviewed_at = now()
+                    WHERE id = :id
+                    """
+                ),
+                {
+                    "id": recommendation_id,
+                    "subject": "competing-approver",
+                    "rationale": "Competing synthetic rejection",
+                },
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO audit_events (
+                        id,
+                        tenant_id,
+                        actor_subject,
+                        action,
+                        resource_type,
+                        resource_id,
+                        details
+                    )
+                    VALUES (
+                        :event_id,
+                        :tenant_id,
+                        :subject,
+                        'recommendation.rejected',
+                        'recommendation',
+                        :id,
+                        CAST(:details AS jsonb)
+                    )
+                    """
+                ),
+                {
+                    "event_id": uuid4(),
+                    "tenant_id": str(tenant_id),
+                    "subject": "competing-approver",
+                    "id": recommendation_id,
+                    "details": '{"rationale":"Competing synthetic rejection"}',
+                },
+            )
+            transaction.commit()
+            response = response_future.result(timeout=10)
+    finally:
+        if transaction.is_active:
+            transaction.rollback()
+        connection.close()
+
+    assert query_started
+    assert not query_completed_while_locked
+    assert response.status_code == 409
+    with ADMIN_ENGINE.connect() as verify_connection:
+        recommendation = verify_connection.execute(
+            text(
+                """
+                SELECT status, reviewed_by
+                FROM recommendations
+                WHERE id = :id
+                """
+            ),
+            {"id": recommendation_id},
+        ).one()
+        events = verify_connection.execute(
+            text(
+                """
+                SELECT actor_subject, action
+                FROM audit_events
+                WHERE resource_id = :id
+                  AND action IN (
+                      'recommendation.approved',
+                      'recommendation.rejected'
+                  )
+                """
+            ),
+            {"id": recommendation_id},
+        ).all()
+    assert recommendation.status == "rejected"
+    assert recommendation.reviewed_by == "competing-approver"
+    assert [(event.actor_subject, event.action) for event in events] == [
+        ("competing-approver", "recommendation.rejected")
+    ]
+
+
+def test_decision_rejects_nul_rationale_without_approval_or_audit(actor_context):
+    client, current = actor_context
+    recommendation_id = create_pending_recommendation(
+        client, current, "synthetic-evidence-002"
+    )
+
+    response = client.post(
+        f"/api/v1/recommendations/{recommendation_id}/decision",
+        json={"decision": "approved", "rationale": "Invalid\x00rationale"},
+    )
+
+    assert response.status_code == 422
+    assert_recommendation_is_pending_without_approval_event(recommendation_id)
+
+
+def test_transaction_cleanup_failure_does_not_return_success(actor_context):
+    client, current = actor_context
+    recommendation_id = create_pending_recommendation(
+        client, current, "synthetic-evidence-003"
+    )
+
+    def fail_transaction_cleanup():
+        dependency = get_tenant_session(current["actor"])
+        session = next(dependency)
+        yield session
+        dependency.throw(RuntimeError("simulated transaction commit failure"))
+
+    app.dependency_overrides[get_tenant_session] = fail_transaction_cleanup
+    try:
+        with TestClient(app, raise_server_exceptions=False) as failure_client:
+            response = failure_client.post(
+                f"/api/v1/recommendations/{recommendation_id}/decision",
+                json={
+                    "decision": "approved",
+                    "rationale": "Valid approval rationale",
+                },
+            )
+    finally:
+        app.dependency_overrides.pop(get_tenant_session, None)
+
+    assert response.status_code == 500
+    assert_recommendation_is_pending_without_approval_event(recommendation_id)
 
 
 def test_non_human_identity_cannot_decide_recommendation(actor_context):

@@ -24,13 +24,13 @@ def oidc_verifier():
         oidc_actor_type_claim="actor_type",
     )
     verifier = OIDCVerifier(config)
-    verifier._jwks_client.get_signing_key_from_jwt = lambda _token: SimpleNamespace(
-        key=private_key.public_key()
-    )
+    verifier._jwks_client.get_signing_keys = lambda refresh=False: [
+        SimpleNamespace(key=private_key.public_key(), key_id="test-key")
+    ]
     return private_key, verifier
 
 
-def issue_token(private_key, **overrides):
+def issue_token(private_key, *, kid="test-key", **overrides):
     claims = {
         "iss": "https://issuer.example.test/realm/beadit",
         "aud": "beadit-api",
@@ -41,7 +41,12 @@ def issue_token(private_key, **overrides):
         "actor_type": "human",
     }
     claims.update(overrides)
-    return jwt.encode(claims, private_key, algorithm="RS256")
+    return jwt.encode(
+        claims,
+        private_key,
+        algorithm="RS256",
+        headers={"kid": kid},
+    )
 
 
 def test_oidc_verifier_accepts_valid_token_and_maps_nested_keycloak_style_roles(
@@ -84,3 +89,24 @@ def test_oidc_verifier_fails_closed_when_configuration_is_missing():
         verifier.verify("untrusted-token")
 
     assert error.value.status_code == 503
+
+
+def test_unknown_key_ids_trigger_at_most_one_jwks_refresh_per_interval(
+    oidc_verifier,
+):
+    private_key, verifier = oidc_verifier
+    refreshes = []
+
+    def get_signing_keys(refresh=False):
+        if refresh:
+            refreshes.append(refresh)
+        return [SimpleNamespace(key=private_key.public_key(), key_id="test-key")]
+
+    verifier._jwks_client.get_signing_keys = get_signing_keys
+
+    for kid in ("missing-key-1", "missing-key-2"):
+        with pytest.raises(HTTPException) as error:
+            verifier.verify(issue_token(private_key, kid=kid))
+        assert error.value.status_code == 401
+
+    assert len(refreshes) == 1

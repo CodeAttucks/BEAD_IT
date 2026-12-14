@@ -15,7 +15,8 @@ or authorization.
 | System and Information Integrity | SI-2, SI-4 | Dependency updates and security alerts | Dependabot and SOC roadmap | Partial |
 | Assessment, Authorization, Monitoring | CA-7 | Scheduled security workflows | GitHub Actions schedule | Not verified |
 
-The repository is private. Native secret scanning, push protection, and CodeQL
-uploads are not enabled because the owner account is on the Free plan and these
-private-repository features require a paid security entitlement. GitHub Actions
-is restricted to the exact verified SHA-pinned actions used by the workflows.
+The repository is private. Native secret scanning and push protection are not
+enabled because the owner account is on the Free plan. CodeQL default setup covers
+Actions and Python with the extended query suite; both analyses uploaded
+successfully in run `49387053122`. GitHub Actions is restricted to exact
+SHA-pinned action revisions.

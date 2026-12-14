@@ -9,6 +9,55 @@ Assessment updated: 2026-12-14
 The repository was previously reported public. The current repository API reports
 `visibility: private`. Continue verifying this before publishing proprietary code.
 
+### SEC-003 - Advanced CodeQL upload conflict (resolved)
+
+Run `49353473390` failed because advanced CodeQL SARIF could not be processed
+while default setup was enabled. Default setup now covers Actions and Python with
+the extended query suite. Run `49387053122` completed both analyses and uploaded
+them successfully; both reported zero results, and there are no open CodeQL
+alerts.
+
+### SEC-009 - Approval response could precede transaction commit (resolved)
+
+The decision endpoint accepted NUL characters in rationale text and used a
+request-scoped database dependency whose transaction could commit during cleanup
+after the response had been sent. Decision rationale validation now rejects NUL
+characters, and tenant-session dependencies use function scope so transaction
+commit or rollback occurs before response transmission. Regression tests verify
+that invalid rationale creates neither an approval nor audit event, and that a
+transaction-cleanup failure does not return success. Both passed in PR CI run
+`49389689738`.
+
+### SEC-010 - Unbounded request bodies before authentication (resolved)
+
+The API previously let FastAPI read and parse JSON bodies before authentication
+dependencies, without an application-level size limit. ASGI middleware now
+rejects bodies over 1 MiB before passing them to FastAPI, using Content-Length
+when available and bounded streaming reads otherwise. Regression tests verify
+413 responses for both declared oversized and streamed oversized bodies before
+authentication. The full suite passed in PR CI run `49391976253`.
+
+### SEC-011 - Unknown JWT key IDs could trigger repeated JWKS fetches (resolved)
+
+The verifier now rejects missing or unsupported JWT headers before JWKS access,
+uses PyJWT's bounded JWKS-set cache, and rate-limits forced refreshes for unknown
+key IDs to one per five seconds per verifier. Unknown keys are rejected as
+unauthorized after the bounded lookup. A regression test verifies that distinct
+unknown key IDs cause at most one forced refresh during the interval; the full
+OIDC suite passed in PR CI run `49393735896`.
+
+### SEC-012 - Concurrent approval decisions could overwrite each other (resolved)
+
+The approval endpoint previously read a recommendation's `pending` status
+without locking the row. Concurrent approvers could both pass the status check,
+then persist conflicting decisions and audit events. The tenant-scoped
+recommendation query now acquires a PostgreSQL row lock with
+`SELECT ... FOR UPDATE`, holding it through the request transaction. A
+PostgreSQL regression test races an API approval against a competing committed
+rejection and verifies the API returns 409, the rejection remains persisted,
+and no approval decision event is added. The test passed in PR CI run
+`49395724150`.
+
 ## High
 
 ### SEC-002 - Native secret scanning is disabled
@@ -23,22 +72,13 @@ does not block a push in the way native push protection does.
 Required action: obtain product-owner approval and an eligible entitlement before
 enabling; repository visibility must remain private.
 
-### SEC-003 - CodeQL code scanning is disabled
+### SEC-004 - GitHub Actions uses an exact-SHA allowlist
 
-The CodeQL action reaches analysis but fails because code scanning is not enabled
-for the repository (run `49220341591`). No CodeQL results are available. The
-repository owner account is on the Free plan; enabling code scanning for this
-private repository requires a paid security entitlement.
-
-Required action: obtain product-owner approval and an eligible entitlement before
-enabling code scanning. Do not suppress the workflow failure.
-
-### SEC-004 - GitHub Actions allow all actions
-
-The repository API reports `allowed_actions: selected`. The allowlist contains
-only the verified full-SHA revisions used by the workflows: `actions/checkout`,
+The repository API reports `allowed_actions: selected`. The allowlist contains only exact full-SHA revisions for `actions/checkout`,
 `actions/setup-python`, and the CodeQL `init` and `analyze` actions. Both the
-GitHub-owned and generally verified-action categories remain disabled.
+GitHub-owned and generally verified-action categories remain disabled. The
+Node.js 24-compatible checkout v5 and setup-python v6 revisions are also
+allowlisted by exact SHA.
 
 Maintain the exact allowlist when workflow dependencies change; verify action
 commit signatures before adding new revisions.
@@ -74,8 +114,8 @@ FedRAMP control assessment remain future work.
 
 ## Current CI evidence
 
-- Unit and PostgreSQL integration tests: passed, 39 tests (run `49220341562`).
-- Security Gate: passed, including secret detection, Bandit, and dependency audit
-  (run `49220341677`).
-- CodeQL: run `49220341591` reached analysis but failed because repository code
-  scanning is disabled; no findings were uploaded or assessed.
+- Unit and PostgreSQL integration tests: 45 passed, 0 skipped, 1 warning (run
+  `49395724150`).
+- Security Gate: secret detection passed, Bandit reported no issues, dependency
+  audit passed, and 45 tests passed (run `49395724157`).
+- CodeQL: Actions and Python analyses passed (run `49395714919`).
