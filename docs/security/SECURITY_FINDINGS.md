@@ -119,3 +119,7 @@ FedRAMP control assessment remain future work.
 - Security Gate: secret detection passed, Bandit reported no issues, dependency
   audit passed, and 45 tests passed (run `49395724157`).
 - CodeQL: Actions and Python analyses passed (run `49395714919`).
+
+## BEAD-DEFECT-003 — 2026-12-15
+
+Private visibility verified on 2026-12-15. Latest baseline CI and Security Gate returned action_required; CodeQL startup_failure; no jobs executed. Root cause remains unverified. New tests check effective table privileges, ownership membership, forced RLS and restricted role attributes. No security controls disabled.
