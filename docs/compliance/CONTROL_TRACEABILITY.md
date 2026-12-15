@@ -29,3 +29,7 @@ This register is a readiness baseline, not evidence of FedRAMP compliance or aut
 - Repository controls do not prove runtime, infrastructure, tenant, or AI-agent controls.
 - Formal system categorization, SSP, control implementation statements, POA&M,
   evidence collection, and authorization assessment remain future work.
+
+## BEAD-DEFECT-003 — 2026-12-15
+
+BEAD-DEFECT-003 adds test evidence candidates for AC-3, AC-6, AU-9, CM-3 and SA-11: tracked inventory, effective privileges, forced RLS, audit table restrictions and migration revision checks. Validation pending; not an authorization claim.

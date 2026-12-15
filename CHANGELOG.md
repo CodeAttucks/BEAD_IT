@@ -14,3 +14,7 @@
 - Added Dependabot and pre-commit secret controls.
 - Added CODEOWNERS and pull request governance.
 - Added Codex, security, architecture, compliance, and AI governance foundations.
+
+## BEAD-DEFECT-003 — 2026-12-15
+
+Added mandatory Git-tracked test inventory validation to CI and Security Gate; added 17 PostgreSQL integrity cases and four discovery regression cases. Existing application functionality and grants preserved. Validation pending.

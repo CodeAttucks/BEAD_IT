@@ -43,3 +43,7 @@ TypeScript/Recharts dashboard.
 Synthetic data is used only. No federal report, contract, funding, procurement,
 production-access, or reporting decision is executed automatically. This
 readiness evidence does not claim FedRAMP authorization.
+
+## BEAD-DEFECT-003 — 2026-12-15
+
+Historical CI run 49418406671: 64 passed, 1 warning, no skips reported. Uploaded discovery tests previously passed 4 locally; revised branch has not yet been executed. New inventory includes seven test modules; 85 cases projected, not verified. PostgreSQL and security results for this branch pending.
