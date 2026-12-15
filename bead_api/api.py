@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from bead_api.config import settings
+from bead_api.grants import router as grant_router
 from bead_api.database import get_tenant_session
 from bead_api.models import (
     AuditEvent,
@@ -51,6 +52,7 @@ MAX_EXPORT_ROWS = 500
 
 app = FastAPI(title=settings.app_name, version="0.3.0")
 app.add_middleware(RequestBodyLimitMiddleware)
+app.include_router(grant_router)
 
 
 class ProjectCreate(BaseModel):
