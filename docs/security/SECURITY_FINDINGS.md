@@ -127,3 +127,7 @@ Private visibility verified on 2026-12-15. Latest baseline CI and Security Gate 
 ## BEAD-DEFECT-004 — 2026-12-15
 
 BEAD-DEFECT-004: CodeQL workflow now triggers on PRs and pushes targeting develop/main and retains manual dispatch, three-language matrix and immutable action pins. Checkout credentials are not persisted. Prior manual run 49429638355 returned startup_failure; historical check runs on 783ab23 reported success for all three languages. Exact startup cause and private repository CodeQL entitlement/default setup configuration remain unverified; administration endpoints inaccessible. No billing or security settings changed. Do not merge until required validation is reviewed.
+
+## BEAD-DEFECT-005
+
+Alerts #5/#4/#3/#2: bounded list/graph/export/budget reads; bounded connection pool and PostgreSQL timeouts with sanitized SQLAlchemy failures; token/kid/role limits and JWKS timeout; transaction advisory lock before cycle validation and insertion. AI Scan trace unavailable; closure requires rescanning. Existing recommendation row locks retained. Per-worker resource limits are not distributed rate limiting. No alerts dismissed.
