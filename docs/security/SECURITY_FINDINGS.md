@@ -123,3 +123,7 @@ FedRAMP control assessment remain future work.
 ## BEAD-DEFECT-003 — 2026-12-15
 
 Private visibility verified on 2026-12-15. Latest baseline CI and Security Gate returned action_required; CodeQL startup_failure; no jobs executed. Root cause remains unverified. New tests check effective table privileges, ownership membership, forced RLS and restricted role attributes. No security controls disabled.
+
+## BEAD-DEFECT-004 — 2026-12-15
+
+BEAD-DEFECT-004: CodeQL workflow now triggers on PRs and pushes targeting develop/main and retains manual dispatch, three-language matrix and immutable action pins. Checkout credentials are not persisted. Prior manual run 49429638355 returned startup_failure; historical check runs on 783ab23 reported success for all three languages. Exact startup cause and private repository CodeQL entitlement/default setup configuration remain unverified; administration endpoints inaccessible. No billing or security settings changed. Do not merge until required validation is reviewed.
