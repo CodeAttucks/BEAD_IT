@@ -28,6 +28,7 @@ def clean_database() -> Iterator[None]:
             text(
                 """
                 TRUNCATE TABLE
+                    grant_records,
                     audit_events,
                     recommendations,
                     kpi_values,
@@ -833,3 +834,18 @@ def test_concurrent_dependency_cycle_is_rejected(actor_context):
         assert connection.execute(text(
             "SELECT count(*) FROM audit_events WHERE action = 'schedule_dependency.created'"
         )).scalar_one() == 1
+
+
+def test_grant_register_tenant_boundary(actor_context):
+    client, current = actor_context
+    project = uuid4()
+    seed_project(project, current["actor"].tenant_id, "Synthetic grant")
+    url = f"/api/v1/projects/{project}/grant-records"
+    payload = {"kind": "evidence", "reference": "SYN-1", "description": "Synthetic evidence", "source_reference": "fixture:1"}
+    response = client.post(url, json=payload)
+    assert response.status_code == 201
+    assert len(response.json()["digest"]) == 64
+    assert len(client.get(url).json()) == 1
+    current["actor"] = Actor(subject="other", tenant_id=uuid4(), roles=frozenset({"program_manager"}), actor_type="human")
+    assert client.get(url).status_code == 404
+    assert client.post(url, json=payload).status_code == 404
