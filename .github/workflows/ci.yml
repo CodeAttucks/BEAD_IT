@@ -81,24 +81,7 @@ jobs:
 
       - name: Verify application test files
         working-directory: ${{ github.workspace }}
-        run: |
-          echo "Current working directory:"
-          pwd
-
-          echo "Current commit:"
-          git rev-parse HEAD
-
-          echo "Application test files:"
-          if [ ! -d tests ]; then
-            echo "::error::Application tests directory is missing."
-            exit 1
-          fi
-          find tests -type f -name 'test_*.py' -print
-
-          if ! find tests -type f -name 'test_*.py' -print -quit | grep -q .; then
-            echo "::error::No application test files found."
-            exit 1
-          fi
+        run: python scripts/verify_test_discovery.py
 
       - name: Collect application tests
         working-directory: ${{ github.workspace }}
