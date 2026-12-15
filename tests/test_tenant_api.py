@@ -790,3 +790,46 @@ def test_rls_rejects_writes_without_tenant_context():
                 )
     finally:
         app_engine.dispose()
+
+
+def test_security_pagination_bounds(actor_context):
+    client, current = actor_context
+    for i in range(3):
+        seed_project(uuid4(), current["actor"].tenant_id, f"Synthetic {i}")
+    first = client.get("/api/v1/projects?limit=1")
+    second = client.get("/api/v1/projects?limit=1&offset=1")
+    assert first.status_code == second.status_code == 200
+    assert len(first.json()) == len(second.json()) == 1
+    assert first.json()[0]["id"] != second.json()[0]["id"]
+    assert client.get("/api/v1/projects?limit=501").status_code == 422
+
+
+def test_concurrent_dependency_cycle_is_rejected(actor_context):
+    from threading import Barrier
+    client, current = actor_context
+    project_id = uuid4()
+    seed_project(project_id, current["actor"].tenant_id, "Synthetic graph")
+    ids = []
+    for name in ("A", "B"):
+        response = client.post("/api/v1/work-items", json={
+            "project_id": str(project_id), "name": name, "duration_days": 1
+        })
+        assert response.status_code == 201
+        ids.append(response.json()["id"])
+    barrier = Barrier(2)
+
+    def submit(a, b):
+        barrier.wait(timeout=5)
+        return client.post("/api/v1/schedule-dependencies", json={
+            "predecessor_id": a, "successor_id": b
+        }).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(submit, ids[0], ids[1])
+        second = executor.submit(submit, ids[1], ids[0])
+        assert sorted([first.result(timeout=15), second.result(timeout=15)]) == [201, 422]
+    with ADMIN_ENGINE.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM schedule_dependencies")).scalar_one() == 1
+        assert connection.execute(text(
+            "SELECT count(*) FROM audit_events WHERE action = 'schedule_dependency.created'"
+        )).scalar_one() == 1

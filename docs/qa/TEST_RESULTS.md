@@ -51,3 +51,7 @@ Historical CI run 49418406671: 64 passed, 1 warning, no skips reported. Uploaded
 ## BEAD-DEFECT-004 — 2026-12-15
 
 Post-merge baseline 0b36bf9557eb204cd2542d8b812257da781566cb: CI 49627153898 and DevSecOps 49627153930 each collected and passed 85 tests, one warning, zero failures or skips. Secret detection, Bandit, dependency audit and frontend build passed. CodeQL validation for the new branch remains pending.
+
+## BEAD-DEFECT-005
+
+Five additional regression cases committed: pagination, concurrent reverse dependency insertion using PostgreSQL, oversized token, JWKS timeout, sanitized database exception. Full existing suite retained. Current execution pending CI; historical 85-test baseline is not evidence of this revision.

@@ -6,9 +6,9 @@ import json
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
@@ -41,6 +41,12 @@ from bead_core.executive import (
     kpi_value,
     schedule_variance,
 )
+
+
+MAX_PAGE_SIZE = 500
+MAX_GRAPH_NODES = 2000
+MAX_GRAPH_EDGES = 10000
+MAX_EXPORT_ROWS = 500
 
 
 app = FastAPI(title=settings.app_name, version="0.3.0")
@@ -386,12 +392,14 @@ def list_projects(
         ),
     ],
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
+    limit: int = Query(default=100, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=100000),
 ) -> list[Project]:
     return list(
         session.scalars(
             select(Project)
             .where(Project.tenant_id == actor.tenant_id)
-            .order_by(Project.created_at, Project.id)
+            .order_by(Project.created_at, Project.id).limit(limit).offset(offset)
         )
     )
 
@@ -572,8 +580,10 @@ def create_portfolio(
 def list_portfolios(
     actor: Annotated[Actor, Depends(require_roles("viewer", "executive", "program_manager", "project_manager", "tenant_admin"))],
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
+    limit: int = Query(default=100, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=100000),
 ) -> list[Portfolio]:
-    return list(session.scalars(select(Portfolio).where(Portfolio.tenant_id == actor.tenant_id).order_by(Portfolio.created_at)))
+    return list(session.scalars(select(Portfolio).where(Portfolio.tenant_id == actor.tenant_id).order_by(Portfolio.created_at, Portfolio.id).limit(limit).offset(offset)))
 
 
 @app.post("/api/v1/programs", response_model=ProgramRead, status_code=status.HTTP_201_CREATED)
@@ -596,8 +606,10 @@ def create_program(
 def list_programs(
     actor: Annotated[Actor, Depends(require_roles("viewer", "executive", "program_manager", "project_manager", "tenant_admin"))],
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
+    limit: int = Query(default=100, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=100000),
 ) -> list[Program]:
-    return list(session.scalars(select(Program).where(Program.tenant_id == actor.tenant_id).order_by(Program.created_at)))
+    return list(session.scalars(select(Program).where(Program.tenant_id == actor.tenant_id).order_by(Program.created_at, Program.id).limit(limit).offset(offset)))
 
 
 @app.post("/api/v1/work-items", response_model=WorkItemRead, status_code=status.HTTP_201_CREATED)
@@ -622,9 +634,11 @@ def list_work_items(
     project_id: UUID,
     actor: Annotated[Actor, Depends(require_roles("viewer", "executive", "tenant_admin", "program_manager", "project_manager"))],
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
+    limit: int = Query(default=100, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=100000),
 ) -> list[WorkItem]:
     _tenant_project(session, actor, project_id)
-    return list(session.scalars(select(WorkItem).where(WorkItem.tenant_id == actor.tenant_id, WorkItem.project_id == project_id).order_by(WorkItem.created_at)))
+    return list(session.scalars(select(WorkItem).where(WorkItem.tenant_id == actor.tenant_id, WorkItem.project_id == project_id).order_by(WorkItem.created_at, WorkItem.id).limit(limit).offset(offset)))
 
 
 @app.post("/api/v1/schedule-dependencies", response_model=DependencyRead, status_code=status.HTTP_201_CREATED)
@@ -639,19 +653,45 @@ def create_dependency(
         raise HTTPException(status_code=404, detail="Work item not found")
     if predecessor.project_id != successor.project_id:
         raise HTTPException(status_code=422, detail="Dependencies must remain within one project")
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:graph_key, 0))"),
+        {"graph_key": f"{actor.tenant_id}:{predecessor.project_id}"},
+    )
+    items, existing = _bounded_graph(session, actor, predecessor.project_id)
+    edges = [(item.predecessor_id, item.successor_id) for item in existing]
+    if (payload.predecessor_id, payload.successor_id) in edges:
+        raise HTTPException(status_code=409, detail="Dependency already exists")
+    if len(edges) >= MAX_GRAPH_EDGES:
+        raise HTTPException(status_code=413, detail="Project graph exceeds permitted edge limit")
+    edges.append((payload.predecessor_id, payload.successor_id))
+    if has_cycle([item.id for item in items], edges):
+        raise HTTPException(status_code=422, detail="Circular dependencies are not permitted")
     dependency = ScheduleDependency(tenant_id=actor.tenant_id, predecessor_id=payload.predecessor_id, successor_id=payload.successor_id, lag_days=payload.lag_days)
     session.add(dependency)
     session.flush()
-    existing = list(session.scalars(select(ScheduleDependency).where(ScheduleDependency.tenant_id == actor.tenant_id)))
-    edges = [(item.predecessor_id, item.successor_id) for item in existing]
-    edges.append((payload.predecessor_id, payload.successor_id))
-    items = list(session.scalars(select(WorkItem).where(WorkItem.tenant_id == actor.tenant_id, WorkItem.project_id == predecessor.project_id)))
-    if has_cycle([item.id for item in items], edges):
-        session.rollback()
-        raise HTTPException(status_code=422, detail="Circular dependencies are not permitted")
     _audit(session, actor, action="schedule_dependency.created", resource_type="schedule_dependency", resource_id=dependency.id,
            details={"predecessor_id": str(payload.predecessor_id), "successor_id": str(payload.successor_id)})
     return dependency
+
+
+def _bounded_rows(session, statement, maximum):
+    rows = list(session.scalars(statement.limit(maximum + 1)))
+    if len(rows) > maximum:
+        raise HTTPException(status_code=413, detail="Project exceeds permitted row limit")
+    return rows
+
+
+def _bounded_graph(session, actor, project_id):
+    items = _bounded_rows(session, select(WorkItem).where(
+        WorkItem.tenant_id == actor.tenant_id, WorkItem.project_id == project_id
+    ), MAX_GRAPH_NODES)
+    ids = {item.id for item in items}
+    dependencies = _bounded_rows(session, select(ScheduleDependency).where(
+        ScheduleDependency.tenant_id == actor.tenant_id,
+        ScheduleDependency.predecessor_id.in_(ids),
+        ScheduleDependency.successor_id.in_(ids),
+    ), MAX_GRAPH_EDGES)
+    return items, dependencies
 
 
 @app.get("/api/v1/projects/{project_id}/critical-path")
@@ -661,8 +701,7 @@ def get_critical_path(
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
 ) -> dict[str, object]:
     _tenant_project(session, actor, project_id)
-    items = list(session.scalars(select(WorkItem).where(WorkItem.tenant_id == actor.tenant_id, WorkItem.project_id == project_id)))
-    dependencies = list(session.scalars(select(ScheduleDependency).where(ScheduleDependency.tenant_id == actor.tenant_id)))
+    items, dependencies = _bounded_graph(session, actor, project_id)
     relevant_ids = {item.id for item in items}
     edges = [(dep.predecessor_id, dep.successor_id, dep.lag_days) for dep in dependencies if dep.predecessor_id in relevant_ids and dep.successor_id in relevant_ids]
     try:
@@ -678,7 +717,7 @@ def get_schedule_forecast(
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
 ) -> dict[str, object]:
     _tenant_project(session, actor, project_id)
-    items = list(session.scalars(select(WorkItem).where(WorkItem.tenant_id == actor.tenant_id, WorkItem.project_id == project_id)))
+    items = _bounded_rows(session, select(WorkItem).where(WorkItem.tenant_id == actor.tenant_id, WorkItem.project_id == project_id), MAX_GRAPH_NODES)
     today = date.today()
     forecasts = []
     for item in items:
@@ -713,7 +752,7 @@ def get_budget_reconciliation(
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
 ) -> dict[str, object]:
     _tenant_project(session, actor, project_id)
-    records = list(session.scalars(select(BudgetRecord).where(BudgetRecord.tenant_id == actor.tenant_id, BudgetRecord.project_id == project_id)))
+    records = _bounded_rows(session, select(BudgetRecord).where(BudgetRecord.tenant_id == actor.tenant_id, BudgetRecord.project_id == project_id), MAX_GRAPH_NODES)
     totals = {
         "budget": sum((Decimal(str(record.budget)) for record in records), Decimal("0")),
         "commitments": sum((Decimal(str(record.commitments)) for record in records), Decimal("0")),
@@ -743,9 +782,11 @@ def list_change_requests(
     project_id: UUID,
     actor: Annotated[Actor, Depends(require_roles("viewer", "executive", "tenant_admin", "program_manager", "project_manager"))],
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
+    limit: int = Query(default=100, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=100000),
 ) -> list[ChangeRequest]:
     _tenant_project(session, actor, project_id)
-    return list(session.scalars(select(ChangeRequest).where(ChangeRequest.tenant_id == actor.tenant_id, ChangeRequest.project_id == project_id)))
+    return list(session.scalars(select(ChangeRequest).where(ChangeRequest.tenant_id == actor.tenant_id, ChangeRequest.project_id == project_id).order_by(ChangeRequest.created_at, ChangeRequest.id).limit(limit).offset(offset)))
 
 
 @app.post("/api/v1/change-requests/{change_request_id}/decision", response_model=ChangeRequestRead)
@@ -793,9 +834,11 @@ def list_raid(
     project_id: UUID,
     actor: Annotated[Actor, Depends(require_roles("viewer", "executive", "tenant_admin", "program_manager", "project_manager"))],
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
+    limit: int = Query(default=100, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=100000),
 ) -> list[RAIDItem]:
     _tenant_project(session, actor, project_id)
-    return list(session.scalars(select(RAIDItem).where(RAIDItem.tenant_id == actor.tenant_id, RAIDItem.project_id == project_id)))
+    return list(session.scalars(select(RAIDItem).where(RAIDItem.tenant_id == actor.tenant_id, RAIDItem.project_id == project_id).order_by(RAIDItem.id).limit(limit).offset(offset)))
 
 
 @app.post("/api/v1/contractors", response_model=ContractorRead, status_code=status.HTTP_201_CREATED)
@@ -958,9 +1001,11 @@ def list_kpis(
     project_id: UUID,
     actor: Annotated[Actor, Depends(require_roles("viewer", "executive", "tenant_admin", "program_manager", "project_manager"))],
     session: Annotated[Session, Depends(get_tenant_session, scope="function")],
+    limit: int = Query(default=100, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=100000),
 ) -> list[KPIValue]:
     _tenant_project(session, actor, project_id)
-    return list(session.scalars(select(KPIValue).where(KPIValue.tenant_id == actor.tenant_id, KPIValue.project_id == project_id).order_by(KPIValue.last_updated_at)))
+    return list(session.scalars(select(KPIValue).where(KPIValue.tenant_id == actor.tenant_id, KPIValue.project_id == project_id).order_by(KPIValue.last_updated_at, KPIValue.id).limit(limit).offset(offset)))
 
 
 @app.get("/api/v1/projects/{project_id}/export")
@@ -973,9 +1018,9 @@ def export_project(
     from fastapi.responses import Response
 
     project = _tenant_project(session, actor, project_id)
-    work_items = list(session.scalars(select(WorkItem).where(WorkItem.tenant_id == actor.tenant_id, WorkItem.project_id == project_id)))
-    raid = list(session.scalars(select(RAIDItem).where(RAIDItem.tenant_id == actor.tenant_id, RAIDItem.project_id == project_id)))
-    kpis = list(session.scalars(select(KPIValue).where(KPIValue.tenant_id == actor.tenant_id, KPIValue.project_id == project_id)))
+    work_items = _bounded_rows(session, select(WorkItem).where(WorkItem.tenant_id == actor.tenant_id, WorkItem.project_id == project_id), MAX_EXPORT_ROWS)
+    raid = _bounded_rows(session, select(RAIDItem).where(RAIDItem.tenant_id == actor.tenant_id, RAIDItem.project_id == project_id), MAX_EXPORT_ROWS)
+    kpis = _bounded_rows(session, select(KPIValue).where(KPIValue.tenant_id == actor.tenant_id, KPIValue.project_id == project_id), MAX_EXPORT_ROWS)
     payload = {
         "project": {"id": str(project.id), "name": project.name},
         "work_items": [{"id": str(item.id), "name": item.name, "wbs_code": item.wbs_code, "percent_complete": item.percent_complete} for item in work_items],

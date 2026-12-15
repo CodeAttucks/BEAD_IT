@@ -14,6 +14,9 @@ from bead_api.config import Settings, settings
 
 
 JWKS_UNKNOWN_KID_REFRESH_INTERVAL_SECONDS = 5
+MAX_BEARER_TOKEN_CHARS = 8192
+MAX_JWT_KID_CHARS = 128
+MAX_IDENTITY_ROLES = 50
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,7 @@ class OIDCVerifier:
                 config.oidc_jwks_url,
                 cache_jwk_set=True,
                 lifespan=300,
+                timeout=3,
             )
             if config.oidc_jwks_url
             else None
@@ -49,6 +53,10 @@ class OIDCVerifier:
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="OIDC authentication is not configured",
             )
+
+        if not isinstance(token, str) or len(token) > MAX_BEARER_TOKEN_CHARS:
+            raise HTTPException(status_code=401, detail="Invalid bearer token",
+                                headers={"WWW-Authenticate": "Bearer"})
 
         try:
             signing_key = self._get_signing_key(token)
@@ -69,7 +77,8 @@ class OIDCVerifier:
                 not isinstance(subject, str)
                 or not subject.strip()
                 or not isinstance(roles_claim, list)
-                or not all(isinstance(role, str) and role for role in roles_claim)
+                or len(roles_claim) > MAX_IDENTITY_ROLES
+                or not all(isinstance(role, str) and 0 < len(role) <= 128 for role in roles_claim)
             ):
                 raise ValueError("Invalid identity claims")
             return Actor(
@@ -96,7 +105,7 @@ class OIDCVerifier:
             raise jwt.InvalidAlgorithmError("Unsupported signing algorithm")
 
         kid = header.get("kid")
-        if not isinstance(kid, str) or not kid:
+        if not isinstance(kid, str) or not kid or len(kid) > MAX_JWT_KID_CHARS:
             raise jwt.InvalidTokenError("JWT key ID is missing")
 
         client = self._jwks_client
