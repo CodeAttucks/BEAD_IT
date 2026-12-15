@@ -58,3 +58,7 @@ settings are addressed and Phase 1 scope is reviewed and approved.
 ## BEAD-DEFECT-003 — 2026-12-15
 
 Phase 1 PR #3 and Phase 2 PR #7 are merged into develop. This supersedes earlier draft/proposed status statements. BEAD-DEFECT-003 is in remediation on fix/ci-test-discovery; pilot acceptance remains NO-GO until current CI, database and security evidence is verified.
+
+## BEAD-DEFECT-004 — 2026-12-15
+
+PR #8 merged at 0b36bf9557eb204cd2542d8b812257da781566cb; CI and Security Gate passed 85 tests each. BEAD-DEFECT-004 adds continuous CodeQL triggers; acceptance pending actual scan results and entitlement confirmation.

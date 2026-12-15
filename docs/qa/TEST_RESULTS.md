@@ -47,3 +47,7 @@ readiness evidence does not claim FedRAMP authorization.
 ## BEAD-DEFECT-003 — 2026-12-15
 
 Historical CI run 49418406671: 64 passed, 1 warning, no skips reported. Uploaded discovery tests previously passed 4 locally; revised branch has not yet been executed. New inventory includes seven test modules; 85 cases projected, not verified. PostgreSQL and security results for this branch pending.
+
+## BEAD-DEFECT-004 — 2026-12-15
+
+Post-merge baseline 0b36bf9557eb204cd2542d8b812257da781566cb: CI 49627153898 and DevSecOps 49627153930 each collected and passed 85 tests, one warning, zero failures or skips. Secret detection, Bandit, dependency audit and frontend build passed. CodeQL validation for the new branch remains pending.
