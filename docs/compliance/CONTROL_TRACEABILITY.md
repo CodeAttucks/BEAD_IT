@@ -33,3 +33,7 @@ This register is a readiness baseline, not evidence of FedRAMP compliance or aut
 ## BEAD-DEFECT-003 — 2026-12-15
 
 BEAD-DEFECT-003 adds test evidence candidates for AC-3, AC-6, AU-9, CM-3 and SA-11: tracked inventory, effective privileges, forced RLS, audit table restrictions and migration revision checks. Validation pending; not an authorization claim.
+
+## BEAD-DEFECT-005
+
+BEAD-DEFECT-005 candidate evidence: SC-5 resource bounds, SI-10 identity input validation, SI-11 error handling, AC-3 transaction-scoped tenant authorization, AU-9 transactional audit integrity, SA-11 regression testing. Validation pending; no authorization claim.
