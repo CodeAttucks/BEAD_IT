@@ -1,8 +1,9 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
-if (!(Test-Path ".env.pilot")) {
-    $lines = @()
-    foreach ($name in @("POSTGRES_PASSWORD","APP_DB_PASSWORD","IDENTITY_ADMIN_PASSWORD")) {
+if ($true) {
+    $lines = @(if (Test-Path ".env.pilot") { Get-Content ".env.pilot" })
+    foreach ($name in @("POSTGRES_PASSWORD","APP_DB_PASSWORD","IDENTITY_ADMIN_PASSWORD","PILOT_USER1_PASSWORD","PILOT_USER2_PASSWORD")) {
+        if ($lines -match "^$name=") { continue }
         $bytes = New-Object byte[] 32
         $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
         $rng.GetBytes($bytes)
