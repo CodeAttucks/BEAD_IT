@@ -5,7 +5,7 @@ from pathlib import Path
 REQUIRED = {
     'scripts/verify_test_discovery.py',
     'tests/test_database_integrity.py', 'tests/test_verify_test_discovery.py',
-    'tests/test_controls.py', 'tests/test_executive.py',
+    'tests/test_pilot.py', 'tests/test_security_defect005.py', 'tests/test_controls.py', 'tests/test_executive.py',
     'tests/test_oidc_security.py', 'tests/test_request_limits.py',
     'tests/test_tenant_api.py', 'requirements.txt', 'requirements-dev.txt',
 }

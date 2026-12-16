@@ -6,12 +6,12 @@ from alembic.script import ScriptDirectory
 from bead_api.config import settings
 
 TABLES = (
-    'grant_records', 'projects', 'recommendations', 'audit_events', 'portfolios', 'programs',
+    'agent_tasks', 'commercial_records', 'grant_records', 'projects', 'recommendations', 'audit_events', 'portfolios', 'programs',
     'work_items', 'schedule_dependencies', 'budget_records', 'change_requests',
     'raid_items', 'contractors', 'contractor_performance', 'contractor_invoices',
     'executive_escalations', 'kpi_values',
 )
-UPDATE_TABLES = {'recommendations', 'change_requests', 'contractor_performance',
+UPDATE_TABLES = {'agent_tasks', 'recommendations', 'change_requests', 'contractor_performance',
                  'contractor_invoices', 'executive_escalations', 'kpi_values'}
 
 @pytest.fixture(scope='module')
