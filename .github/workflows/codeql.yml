@@ -36,3 +36,5 @@ jobs:
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # github/codeql-action v4
+        with:
+          category: "/language:${{ matrix.language }}"
