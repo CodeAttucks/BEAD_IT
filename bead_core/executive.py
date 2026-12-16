@@ -123,7 +123,7 @@ def critical_path(
     if not items:
         return {"duration_days": 0, "critical_path": []}
 
-    end = max(items, key=lambda item_id: earliest[item_id])
+    end = max(items, key=lambda item_id: earliest[item_id] + int(items[item_id].get("duration_days", 0)))
     path: list[UUID] = []
     cursor: UUID | None = end
     while cursor is not None:
