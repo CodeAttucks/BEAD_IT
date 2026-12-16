@@ -28,6 +28,8 @@ def clean_database() -> Iterator[None]:
             text(
                 """
                 TRUNCATE TABLE
+                    agent_tasks,
+                    commercial_records,
                     grant_records,
                     audit_events,
                     recommendations,
@@ -849,3 +851,24 @@ def test_grant_register_tenant_boundary(actor_context):
     current["actor"] = Actor(subject="other", tenant_id=uuid4(), roles=frozenset({"program_manager"}), actor_type="human")
     assert client.get(url).status_code == 404
     assert client.post(url, json=payload).status_code == 404
+
+
+def test_durable_task_and_commercial_isolation(actor_context):
+    client, current = actor_context
+    project = uuid4()
+    seed_project(project, current["actor"].tenant_id, "Synthetic pilot")
+    base = f"/api/v1/projects/{project}"
+    task = {"id": str(uuid4()), "agent": "financial"}
+    assert client.post(base + "/tasks", json=task).status_code == 201
+    assert client.post(base + "/tasks", json=task).status_code == 201
+    url = base + "/tasks/" + task["id"] + "/execute"
+    first = client.post(url)
+    assert first.status_code == 200, first.text
+    assert client.post(url).json() == first.json()
+    record = {"kind": "account", "title": "Synthetic account", "notes": "Fixture"}
+    assert client.post(base + "/commercial-records", json=record).status_code == 201
+    assert len(client.get(base + "/commercial-records").json()) == 1
+    current["actor"] = Actor(subject="other", tenant_id=uuid4(),
+        roles=frozenset({"program_manager"}), actor_type="human")
+    assert client.post(url).status_code == 404
+    assert client.get(base + "/commercial-records").status_code == 404
