@@ -23,9 +23,21 @@ services:
     depends_on:
       db:
         condition: service_healthy
+  realm-init:
+    image: python:3.12-slim
+    environment:
+      PILOT_USER1_PASSWORD: ${PILOT_USER1_PASSWORD:?Set generated pilot user password}
+      PILOT_USER2_PASSWORD: ${PILOT_USER2_PASSWORD:?Set generated pilot user password}
+    volumes:
+      - ./deployment/realm.py:/realm.py:ro
+      - pilot-realm:/realm
+    command: ["python", "/realm.py"]
   identity:
     image: quay.io/keycloak/keycloak:26.4.7
-    command: ["start-dev"]
+    command: ["start-dev", "--import-realm"]
+    depends_on:
+      realm-init:
+        condition: service_completed_successfully
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: pilot-admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${IDENTITY_ADMIN_PASSWORD:?Set local identity password}
@@ -34,6 +46,7 @@ services:
       - "127.0.0.1:8080:8080"
     volumes:
       - pilot-identity:/opt/keycloak/data
+      - pilot-realm:/opt/keycloak/data/import:ro
   api:
     build:
       context: .
@@ -66,3 +79,4 @@ services:
 volumes:
   pilot-db:
   pilot-identity:
+  pilot-realm:
