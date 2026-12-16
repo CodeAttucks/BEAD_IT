@@ -11,7 +11,7 @@ TABLES = (
     'raid_items', 'contractors', 'contractor_performance', 'contractor_invoices',
     'executive_escalations', 'kpi_values',
 )
-UPDATE_TABLES = {'agent_tasks', 'recommendations', 'change_requests', 'contractor_performance',
+UPDATE_TABLES = {'commercial_records', 'agent_tasks', 'recommendations', 'change_requests', 'contractor_performance',
                  'contractor_invoices', 'executive_escalations', 'kpi_values'}
 
 @pytest.fixture(scope='module')
