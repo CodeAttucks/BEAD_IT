@@ -87,7 +87,7 @@ def create_commercial(project_id: UUID, record: CommercialRecord, actor: Writer,
 @router.get("/{project_id}/commercial-records")
 def list_commercial(project_id: UUID, actor: Reader, session: DB, limit: int = Query(100, ge=1, le=500)):
     check_project(project_id, actor, session)
-    return [dict(row) for row in session.execute(text("""SELECT id,kind,payload FROM commercial_records
+    return [dict(row) for row in session.execute(text("""SELECT id,kind,payload,stage FROM commercial_records
         WHERE tenant_id=:tenant AND project_id=:project ORDER BY id LIMIT :limit"""),
         {"tenant": actor.tenant_id, "project": project_id, "limit": limit}).mappings()]
 
@@ -115,3 +115,44 @@ def target_score(project_id: UUID, score: TargetScore, actor: Reader, session: D
     contributions={key:round(value*weights[key],2) for key,value in score.model_dump().items()}
     return {"score":round(sum(contributions.values()),2),"contributions":contributions,
             "model":"synthetic-weighted-v1","advisory":True}
+
+
+# Closed records remain in the register for audit and reporting.
+TRANSITIONS = {
+    "account": {"new": {"active"}, "active": {"inactive"}, "inactive": {"active"}},
+    "contact": {"new": {"engaged"}, "engaged": {"inactive"}, "inactive": {"engaged"}},
+    "opportunity": {"new": {"qualified", "lost"}, "qualified": {"proposal", "lost"},
+                    "proposal": {"negotiation", "lost"}, "negotiation": {"won", "lost"}},
+    "support_ticket": {"new": {"open"}, "open": {"resolved"}, "resolved": {"closed", "open"},
+                       "closed": {"open"}},
+}
+
+
+class CommercialTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_stage: str = Field(min_length=1, max_length=30)
+    stage: str = Field(min_length=1, max_length=30)
+    reason: str = Field(min_length=1, max_length=1000)
+
+
+@router.post("/{project_id}/commercial-records/{record_id}/transition")
+def transition_commercial(project_id: UUID, record_id: UUID, change: CommercialTransition,
+                          actor: Writer, session: DB):
+    human(actor)
+    check_project(project_id, actor, session)
+    args = {"id": record_id, "tenant": actor.tenant_id, "project": project_id}
+    row = session.execute(text("""SELECT kind, stage FROM commercial_records
+        WHERE id=:id AND tenant_id=:tenant AND project_id=:project FOR UPDATE"""), args).first()
+    if row is None:
+        raise HTTPException(404, "Commercial record not found")
+    if row.stage != change.expected_stage:
+        raise HTTPException(409, "Commercial record stage changed")
+    if change.stage not in TRANSITIONS.get(row.kind, {}).get(row.stage, set()):
+        raise HTTPException(422, "Invalid stage transition")
+    session.execute(text("""UPDATE commercial_records SET stage=:stage
+        WHERE id=:id AND tenant_id=:tenant AND project_id=:project"""),
+        {**args, "stage": change.stage})
+    session.add(AuditEvent(tenant_id=actor.tenant_id, actor_subject=actor.subject,
+        action="commercial.transitioned", resource_type="commercial_record", resource_id=record_id,
+        details={"from": row.stage, "to": change.stage, "reason": change.reason}))
+    return {"id": record_id, "stage": change.stage}
