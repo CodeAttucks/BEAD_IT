@@ -57,12 +57,14 @@ def execute(project_id: UUID, task_id: UUID, actor: Writer, session: DB):
     human(actor)
     check_project(project_id, actor, session)
     args = {"id": task_id, "tenant": actor.tenant_id, "project": project_id}
-    row = session.execute(text("""SELECT kind, completed, recommendation_id FROM agent_tasks
+    row = session.execute(text("""SELECT kind, completed, recommendation_id, attempts FROM agent_tasks
         WHERE id=:id AND tenant_id=:tenant AND project_id=:project FOR UPDATE"""), args).first()
     if row is None:
         raise HTTPException(404, "Task not found")
     if row.completed:
         return {"id": row.recommendation_id, "status": "pending_review"}
+    if row.attempts >= 3:
+        raise HTTPException(409, "Task retry limit reached")
     result = run_agent(project_id, row.kind, actor, session)
     session.execute(text("""UPDATE agent_tasks SET completed=true, recommendation_id=:recommendation
         WHERE id=:id AND tenant_id=:tenant AND project_id=:project"""), {**args, "recommendation": result["id"]})
@@ -95,7 +97,7 @@ def list_commercial(project_id: UUID, actor: Reader, session: DB, limit: int = Q
 @router.get("/{project_id}/tasks")
 def list_tasks(project_id: UUID, actor: Reader, session: DB, limit: int = Query(100, ge=1, le=500)):
     check_project(project_id, actor, session)
-    return [dict(row) for row in session.execute(text("""SELECT id,kind,completed,recommendation_id,created_at
+    return [dict(row) for row in session.execute(text("""SELECT id,kind,completed,recommendation_id,created_at,attempts,available_at
         FROM agent_tasks WHERE tenant_id=:tenant AND project_id=:project
         ORDER BY created_at,id LIMIT :limit"""), {"tenant":actor.tenant_id,"project":project_id,"limit":limit}).mappings()]
 
