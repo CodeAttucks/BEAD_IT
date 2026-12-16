@@ -16,6 +16,7 @@ from bead_api.config import settings
 from bead_api.grants import router as grant_router
 from bead_api.pilot import router as pilot_router
 from bead_api.completion import router as completion_router
+from bead_api.spatial import router as spatial_router
 from bead_api.database import get_tenant_session
 from bead_api.models import (
     AuditEvent,
@@ -57,6 +58,7 @@ app.add_middleware(RequestBodyLimitMiddleware)
 app.include_router(grant_router)
 app.include_router(pilot_router)
 app.include_router(completion_router)
+app.include_router(spatial_router)
 
 
 class ProjectCreate(BaseModel):

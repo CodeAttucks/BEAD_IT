@@ -22,7 +22,7 @@ jobs:
       TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres@127.0.0.1:5432/beadit_test
     services:
       postgres:
-        image: postgres:16
+        image: postgis/postgis:16-3.4
         env:
           POSTGRES_DB: beadit_test
           POSTGRES_USER: postgres
@@ -73,7 +73,7 @@ jobs:
         run: |
           psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 \
             -c "GRANT USAGE ON SCHEMA public TO beadit_app;
-            GRANT SELECT, INSERT ON grant_records, commercial_records TO beadit_app;
+            GRANT SELECT, INSERT ON grant_records, commercial_records, spatial_assets TO beadit_app;
             GRANT SELECT, INSERT, UPDATE ON agent_tasks TO beadit_app;" \
             -c "GRANT SELECT, INSERT ON projects TO beadit_app;" \
             -c "GRANT SELECT, INSERT, UPDATE ON recommendations TO beadit_app;" \
