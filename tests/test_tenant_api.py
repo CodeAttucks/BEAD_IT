@@ -28,6 +28,7 @@ def clean_database() -> Iterator[None]:
             text(
                 """
                 TRUNCATE TABLE
+                    spatial_assets,
                     agent_tasks,
                     commercial_records,
                     grant_records,
@@ -872,3 +873,16 @@ def test_durable_task_and_commercial_isolation(actor_context):
         roles=frozenset({"program_manager"}), actor_type="human")
     assert client.post(url).status_code == 404
     assert client.get(base + "/commercial-records").status_code == 404
+
+
+def test_spatial_pilot_scope(actor_context):
+    client,current=actor_context
+    project=uuid4()
+    seed_project(project,current["actor"].tenant_id,"Synthetic GIS")
+    url=f"/api/v1/projects/{project}/spatial-assets"
+    assert client.post(url,json={"label":"Synthetic tower","kind":"tower","coordinates":[[-120,47]]}).status_code==201
+    assert client.post(url,json={"label":"Invalid","kind":"tower","coordinates":[[181,47]]}).status_code==422
+    assert len(client.get(url).json()["features"])==1
+    assert client.get(url,params={"west":0,"east":10}).json()["features"]==[]
+    current["actor"]=Actor(subject="other",tenant_id=uuid4(),roles=frozenset({"viewer"}),actor_type="human")
+    assert client.get(url).status_code==404
