@@ -1,5 +1,14 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
+# Fail before changing local files if the authorized runtime is unavailable.
+docker --context kiri version
+if ($LASTEXITCODE -ne 0) { throw "Kiri Docker context unavailable" }
+docker --context kiri compose version
+if ($LASTEXITCODE -ne 0) { throw "Kiri Compose unavailable" }
+docker --context kiri info --format '{{.NCPU}} CPUs; {{.MemTotal}} bytes memory'
+if ($LASTEXITCODE -ne 0) { throw "Kiri resource check failed" }
+docker --context kiri ps -a
+if ($LASTEXITCODE -ne 0) { throw "Kiri container inventory failed" }
 if ($true) {
     $lines = @(if (Test-Path ".env.pilot") { Get-Content ".env.pilot" })
     foreach ($name in @("POSTGRES_PASSWORD","APP_DB_PASSWORD","IDENTITY_ADMIN_PASSWORD","PILOT_USER1_PASSWORD","PILOT_USER2_PASSWORD")) {
@@ -13,8 +22,9 @@ if ($true) {
     }
     $lines | Set-Content -Encoding ascii ".env.pilot"
 }
-docker compose --env-file .env.pilot config --quiet
+docker --context kiri compose --env-file .env.pilot config --quiet
 if ($LASTEXITCODE -ne 0) { throw "Invalid compose configuration" }
-docker compose --env-file .env.pilot up -d --build
+docker --context kiri compose --env-file .env.pilot up -d --build
 if ($LASTEXITCODE -ne 0) { throw "Pilot startup failed" }
-docker compose --env-file .env.pilot ps
+docker --context kiri compose --env-file .env.pilot ps
+if ($LASTEXITCODE -ne 0) { throw "Pilot status check failed" }
