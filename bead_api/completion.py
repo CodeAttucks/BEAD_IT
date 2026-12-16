@@ -90,3 +90,28 @@ def list_commercial(project_id: UUID, actor: Reader, session: DB, limit: int = Q
     return [dict(row) for row in session.execute(text("""SELECT id,kind,payload FROM commercial_records
         WHERE tenant_id=:tenant AND project_id=:project ORDER BY id LIMIT :limit"""),
         {"tenant": actor.tenant_id, "project": project_id, "limit": limit}).mappings()]
+
+
+@router.get("/{project_id}/tasks")
+def list_tasks(project_id: UUID, actor: Reader, session: DB, limit: int = Query(100, ge=1, le=500)):
+    check_project(project_id, actor, session)
+    return [dict(row) for row in session.execute(text("""SELECT id,kind,completed,recommendation_id,created_at
+        FROM agent_tasks WHERE tenant_id=:tenant AND project_id=:project
+        ORDER BY created_at,id LIMIT :limit"""), {"tenant":actor.tenant_id,"project":project_id,"limit":limit}).mappings()]
+
+
+class TargetScore(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    coverage_gap: float = Field(ge=0,le=100)
+    fiber_proximity: float = Field(ge=0,le=100)
+    public_safety: float = Field(ge=0,le=100)
+    enterprise_demand: float = Field(ge=0,le=100)
+
+
+@router.post("/{project_id}/target-score")
+def target_score(project_id: UUID, score: TargetScore, actor: Reader, session: DB):
+    check_project(project_id,actor,session)
+    weights={"coverage_gap":0.4,"fiber_proximity":0.25,"public_safety":0.2,"enterprise_demand":0.15}
+    contributions={key:round(value*weights[key],2) for key,value in score.model_dump().items()}
+    return {"score":round(sum(contributions.values()),2),"contributions":contributions,
+            "model":"synthetic-weighted-v1","advisory":True}
