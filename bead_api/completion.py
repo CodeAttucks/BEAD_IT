@@ -1,0 +1,92 @@
+"""Durable human-initiated advisory tasks and synthetic CRM records."""
+from uuid import UUID, uuid4
+from typing import Literal
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import text
+from bead_api.grants import Writer, Reader, DB, check_project
+from bead_api.models import AuditEvent
+from bead_api.pilot import run_agent
+from bead_core.pilot import Agent
+
+router = APIRouter(prefix="/api/v1/projects")
+
+
+class Task(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    agent: Agent
+
+
+class CommercialRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["account", "contact", "opportunity", "support_ticket"]
+    title: str = Field(min_length=1, max_length=200)
+    notes: str = Field(max_length=2000)
+    synthetic: Literal[True] = True
+
+
+def human(actor):
+    if actor.actor_type != "human":
+        raise HTTPException(403, "Human initiation required")
+
+
+@router.post("/{project_id}/tasks", status_code=201)
+def enqueue(project_id: UUID, task: Task, actor: Writer, session: DB):
+    human(actor)
+    check_project(project_id, actor, session)
+    args = {"id": task.id, "tenant": actor.tenant_id, "project": project_id,
+            "kind": task.agent, "subject": actor.subject, "payload": task.model_dump_json()}
+    row = session.execute(text("""INSERT INTO agent_tasks
+        (id, tenant_id, project_id, kind, payload, created_by)
+        VALUES (:id,:tenant,:project,:kind,CAST(:payload AS jsonb),:subject)
+        ON CONFLICT (id) DO NOTHING RETURNING id"""), args).first()
+    if row is None:
+        existing = session.execute(text("""SELECT kind, created_by FROM agent_tasks
+            WHERE id=:id AND tenant_id=:tenant AND project_id=:project"""), args).first()
+        if existing is None or existing.kind != task.agent or existing.created_by != actor.subject:
+            raise HTTPException(409, "Task identifier unavailable")
+    else:
+        session.add(AuditEvent(tenant_id=actor.tenant_id, actor_subject=actor.subject,
+            action="task.queued", resource_type="agent_task", resource_id=task.id, details={"agent": task.agent}))
+    return {"id": task.id}
+
+
+@router.post("/{project_id}/tasks/{task_id}/execute")
+def execute(project_id: UUID, task_id: UUID, actor: Writer, session: DB):
+    human(actor)
+    check_project(project_id, actor, session)
+    args = {"id": task_id, "tenant": actor.tenant_id, "project": project_id}
+    row = session.execute(text("""SELECT kind, completed, recommendation_id FROM agent_tasks
+        WHERE id=:id AND tenant_id=:tenant AND project_id=:project FOR UPDATE"""), args).first()
+    if row is None:
+        raise HTTPException(404, "Task not found")
+    if row.completed:
+        return {"id": row.recommendation_id, "status": "pending_review"}
+    result = run_agent(project_id, row.kind, actor, session)
+    session.execute(text("""UPDATE agent_tasks SET completed=true, recommendation_id=:recommendation
+        WHERE id=:id AND tenant_id=:tenant AND project_id=:project"""), {**args, "recommendation": result["id"]})
+    return {"id": result["id"], "status": "pending_review"}
+
+
+@router.post("/{project_id}/commercial-records", status_code=201)
+def create_commercial(project_id: UUID, record: CommercialRecord, actor: Writer, session: DB):
+    human(actor)
+    check_project(project_id, actor, session)
+    identifier = uuid4()
+    session.execute(text("""INSERT INTO commercial_records
+        (id,tenant_id,project_id,kind,payload,created_by)
+        VALUES (:id,:tenant,:project,:kind,CAST(:payload AS jsonb),:subject)"""),
+        {"id": identifier, "tenant": actor.tenant_id, "project": project_id,
+         "kind": record.kind, "payload": record.model_dump_json(), "subject": actor.subject})
+    session.add(AuditEvent(tenant_id=actor.tenant_id, actor_subject=actor.subject,
+        action="commercial.created", resource_type="commercial_record", resource_id=identifier, details={"kind": record.kind}))
+    return {"id": identifier}
+
+
+@router.get("/{project_id}/commercial-records")
+def list_commercial(project_id: UUID, actor: Reader, session: DB, limit: int = Query(100, ge=1, le=500)):
+    check_project(project_id, actor, session)
+    return [dict(row) for row in session.execute(text("""SELECT id,kind,payload FROM commercial_records
+        WHERE tenant_id=:tenant AND project_id=:project ORDER BY id LIMIT :limit"""),
+        {"tenant": actor.tenant_id, "project": project_id, "limit": limit}).mappings()]
