@@ -31,3 +31,10 @@ def test_invalid_rate():
 def test_advisory_agents(agent):
     assert "collect evidence first" in recommendation(agent, 0)
     assert "unverified" in recommendation(agent, 2)
+
+
+def test_disconnected_critical_path():
+    from uuid import uuid4
+    from bead_core.executive import critical_path
+    a, b = uuid4(), uuid4()
+    assert critical_path([{"id": a, "duration_days": 1}, {"id": b, "duration_days": 10}], []) == {"duration_days": 10, "critical_path": [str(b)]}
