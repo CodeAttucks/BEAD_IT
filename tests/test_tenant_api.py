@@ -886,3 +886,20 @@ def test_spatial_pilot_scope(actor_context):
     assert client.get(url,params={"west":0,"east":10}).json()["features"]==[]
     current["actor"]=Actor(subject="other",tenant_id=uuid4(),roles=frozenset({"viewer"}),actor_type="human")
     assert client.get(url).status_code==404
+
+
+def test_commercial_stage_lifecycle(actor_context):
+    client, current = actor_context
+    project = uuid4()
+    seed_project(project, current["actor"].tenant_id, "Synthetic CRM lifecycle")
+    url = f"/api/v1/projects/{project}/commercial-records"
+    record = client.post(url, json={"kind":"opportunity","title":"Synthetic carrier","notes":"Demo"})
+    assert record.status_code == 201
+    transition = url + "/" + record.json()["id"] + "/transition"
+    change = {"expected_stage":"new","stage":"qualified","reason":"Synthetic qualification"}
+    assert client.post(transition, json=change).status_code == 200
+    assert client.post(transition, json=change).status_code == 409
+    assert client.post(transition, json={**change,"expected_stage":"qualified","stage":"won"}).status_code == 422
+    assert client.get(url).json()[0]["stage"] == "qualified"
+    current["actor"] = Actor(subject="other",tenant_id=uuid4(),roles=frozenset({"program_manager"}),actor_type="human")
+    assert client.post(transition,json=change).status_code == 404
