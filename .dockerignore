@@ -13,3 +13,24 @@ __pycache__
 data/raw
 data/private
 data/production
+
+# Never copy local pilot evidence, databases or nested credentials into images.
+**/.env
+**/.env.*
+**/secrets
+**/credentials
+**/backups
+**/*.pem
+**/*.key
+**/*.pfx
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/*.log
+logs
+agent_logs
+agent_memory
+checkpoints
+uploads
+evidence/private
+reports/confidential
