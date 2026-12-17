@@ -12,7 +12,7 @@ from bead_api.security import Actor, get_current_actor
 
 engine = create_engine(
     settings.database_url, pool_pre_ping=True, pool_size=5, max_overflow=5,
-    pool_timeout=3, pool_recycle=1800,
+    pool_timeout=3, pool_recycle=1800, hide_parameters=True,
     connect_args={"connect_timeout": 5, "options": "-c statement_timeout=10000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=15000"},
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -29,5 +29,5 @@ def get_tenant_session(
                     {"tenant_id": str(actor.tenant_id)},
                 )
                 yield session
-    except SQLAlchemyError as exc:
-        raise HTTPException(status_code=503, detail="Database temporarily unavailable") from exc
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable") from None
