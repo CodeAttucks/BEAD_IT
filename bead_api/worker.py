@@ -7,7 +7,8 @@ from uuid import UUID
 from sqlalchemy import text
 from bead_api.database import SessionLocal
 from bead_api.models import AuditEvent, Recommendation
-from bead_core.pilot import GUIDANCE, VERSION, recommendation
+from bead_core.pilot import GUIDANCE
+from bead_core.evidence import VERSION, evaluate
 
 LOG = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
@@ -33,12 +34,12 @@ def process_one(session, tenant):
         with session.begin_nested():
             if row.kind not in GUIDANCE:
                 raise ValueError("Unknown advisory agent")
-            evidence = session.execute(text("""SELECT id,digest FROM grant_records
+            evidence = session.execute(text("""SELECT id,digest,kind FROM grant_records
                 WHERE tenant_id=:tenant AND project_id=:project ORDER BY id LIMIT 50"""),
                 {"tenant": tenant, "project": row.project_id}).all()
             item = Recommendation(tenant_id=tenant, project_id=row.project_id,
                 source_evidence_ref=";".join(str(e.id) for e in evidence) or "no-evidence",
-                model_version=VERSION, rationale=recommendation(row.kind, len(evidence)),
+                model_version=VERSION, rationale=evaluate(row.kind, [e.kind for e in evidence]),
                 status="pending", proposed_by=row.created_by)
             session.add(item)
             session.flush()
