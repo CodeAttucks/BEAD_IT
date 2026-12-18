@@ -55,14 +55,19 @@ jobs:
 
       - name: Test local session gateway
         run: |
+          node scripts/pilot-session-fixture.mjs &
+          fixture=$!
+          export PILOT_IDENTITY_ORIGIN=http://127.0.0.1:18080
+          export PILOT_API_ORIGIN=http://127.0.0.1:18000
           ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3000 > /tmp/beadit-session.log 2>&1 &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
+          trap 'kill "$server" "$fixture" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
             if curl -fsS http://localhost:3000/api/pilot-session >/dev/null; then break; fi
             sleep 1
           done
           node scripts/test-pilot-session.mjs
+          node scripts/test-authenticated-session.mjs
 
       - name: Install dependencies
         run: |
