@@ -54,6 +54,13 @@ def clean_database() -> Iterator[None]:
     yield
 
 
+@pytest.fixture(autouse=True)
+def synthetic_field_keys(monkeypatch):
+    import base64, json, secrets
+    monkeypatch.setenv('PILOT_FIELD_KEYS', json.dumps({'test': base64.b64encode(secrets.token_bytes(32)).decode()}))
+    monkeypatch.setenv('PILOT_FIELD_KEY_VERSION', 'test')
+
+
 @pytest.fixture
 def actor_context():
     current = {
@@ -950,3 +957,26 @@ def test_project_recommendation_register_and_review_lifecycle(actor_context):
                              roles=frozenset({"approver"}), actor_type="human")
     assert client.get(path).status_code == 404
     assert client.post(decision_path, json=payload).status_code == 404
+
+
+@pytest.mark.parametrize("endpoint,body,table", [
+    ("grant-records", {"kind":"evidence","reference":"synthetic","description":"private-marker","source_reference":"fixture"}, "grant_records"),
+    ("commercial-records", {"kind":"opportunity","title":"synthetic","notes":"private-marker"}, "commercial_records"),
+])
+def test_persisted_payload_encryption(actor_context, endpoint, body, table, monkeypatch):
+    client, current = actor_context
+    project = uuid4()
+    seed_project(project, current["actor"].tenant_id, "Synthetic")
+    path = f"/api/v1/projects/{project}/{endpoint}"
+    response = client.post(path, json=body)
+    assert response.status_code == 201
+    with ADMIN_ENGINE.connect() as conn:
+        stored = conn.execute(text("SELECT payload FROM " + table + " WHERE id=:id"), {"id":response.json()["id"]}).scalar_one()
+    assert set(stored) == {"encrypted_payload"}
+    assert "private-marker" not in str(stored)
+    result = client.get(path)
+    assert result.status_code == 200
+    assert all(result.json()[0]["payload"][k] == v for k,v in body.items())
+    monkeypatch.delenv("PILOT_FIELD_KEYS")
+    assert client.post(path, json=body).status_code == 503
+    assert client.get(path).status_code == 503
