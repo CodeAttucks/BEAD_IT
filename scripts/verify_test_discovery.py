@@ -7,6 +7,11 @@ REQUIRED = {
     'tests/test_database_integrity.py', 'tests/test_verify_test_discovery.py',
     'tests/test_pilot.py', 'tests/test_security_defect005.py', 'tests/test_controls.py', 'tests/test_executive.py',
     'tests/test_oidc_security.py', 'tests/test_request_limits.py',
+    'tests/test_financial_acceptance.py', 'tests/test_evidence_inventory.py',
+    'tests/test_error_redaction.py', 'tests/test_agent_benchmark.py',
+    'tests/test_field_crypto.py', 'tests/test_worker_retry.py',
+    'scripts/test-authenticated-session.mjs', 'scripts/pilot-session-fixture.mjs',
+    'scripts/test-pilot-session.mjs', 'scripts/recovery-drill.sh',
     'tests/test_tenant_api.py', 'requirements.txt', 'requirements-dev.txt',
 }
 
