@@ -44,4 +44,4 @@ for table in projects recommendations agent_tasks commercial_records spatial_ass
  restored_digest=$(pg_client psql -X -v ON_ERROR_STOP=1 -U postgres -d "$target" -Atc "SELECT to_jsonb(t)::text FROM $table t ORDER BY id" | sha256sum)
  [[ "$source_digest" == "$restored_digest" ]]
 done
-echo "Isolated encrypted recovery row-count drill passed"
+echo "Isolated encrypted recovery row-count, content digest and ciphertext mutation checks passed"
