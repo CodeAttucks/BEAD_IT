@@ -83,6 +83,9 @@ services:
     build:
       context: .
       dockerfile: deployment/frontend.Dockerfile
+    environment:
+      PILOT_IDENTITY_ORIGIN: http://identity:8080
+      PILOT_API_ORIGIN: http://api:8000
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
