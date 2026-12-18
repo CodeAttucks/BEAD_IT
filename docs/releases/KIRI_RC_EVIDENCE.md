@@ -1,0 +1,8 @@
+# Kiri acceptance candidate — 2026-12-18
+Verified baseline b2384d52bb722a7cac14a5d27b2d113581801a82. PR42–44 merged. CI 50336863354: 203 passed, one warning, 4.83s; authenticated synthetic gateway and encrypted recovery checks passed. DevSecOps 50336863502 and CodeQL 50336863546 passed. This evidence applies to the baseline, not this subsequent documentation/inventory commit.
+## Deployment
+Use the existing Kiri Compose project and existing working directory. Preserve original .env.pilot and all named volumes. Securely back up database and keys separately before updating. Obtain the approved integrated commit from the private repository, overlay source without replacing .env.pilot, and run the existing scripts/start-pilot.ps1 from that directory. Never use down -v or volume prune. Record pre/post counts and service health. Do not expose ports publicly.
+## Acceptance
+Open http://localhost:3000/pilot. Verify sign-in, finance, independent approval/rejection, CRM transition, GIS, task register, export, logout and expiry. Validate two actual tenant users with populated projects. Existing Keycloak realm import does not modify an existing realm; provision missing users through authorized administration. Verify encrypted new records, legacy compatibility and key recovery in an isolated restore. Record PASS/FAIL/BLOCKED/NOT RUN with timestamp and redacted evidence. No raw tokens or keys in evidence.
+## Disposition
+Local acceptance NOT RUN on this candidate. Final security HOLD. No production or FedRAMP authorization. Independent domain accuracy, operational RTO/RPO, full sensitive-field coverage and HTTPS remain unverified. No paid infrastructure.
