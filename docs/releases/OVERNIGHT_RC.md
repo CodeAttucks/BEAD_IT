@@ -1,0 +1,4 @@
+# Overnight integration gate
+Merge PR32–37 only after review and individual checks. Refresh against develop before acceptance. Run integrated CI, DevSecOps and CodeQL; record exact SHA and results. Do not change privacy or enable paid services.
+Verify actual browser login, financial forecast, independent recommendation decisions, CRM stage changes and summary export. Preserve Kiri project and volumes. Test two actual tenant projects in isolated fixtures. Record PASS/FAIL/BLOCKED/NOT RUN with evidence.
+The evidence inventory model does not establish content accuracy. Synthetic session fixtures do not replace Keycloak acceptance. Recovery content hashes cover selected tables only. Error response sanitization does not prove complete log redaction or field encryption. Final security acceptance remains HOLD.
