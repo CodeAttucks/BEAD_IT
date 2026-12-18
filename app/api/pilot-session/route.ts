@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {randomBytes,createCipheriv,createDecipheriv} from "node:crypto";
 export const runtime="nodejs";
-const origin="http://localhost:3000", issuer="http://localhost:8080/realms/beadit";
+const origin="http://localhost:3000";
 const cookie="beadit_session";
 const key=randomBytes(32);
 const sessions=new Map<string,{iv:Buffer;tag:Buffer;data:Buffer;expires:number}>();
@@ -9,18 +9,22 @@ const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"
 function clear(req:NextRequest){const id=req.cookies.get(cookie)?.value;if(id)sessions.delete(id);}
 function expire(res:NextResponse){res.cookies.set(cookie,"",{httpOnly:true,sameSite:"strict",path:"/",maxAge:0,secure:false});return res;}
 function session(req:NextRequest){const id=req.cookies.get(cookie)?.value;const item=id?sessions.get(id):undefined;if(!item||item.expires<=Date.now()){if(id)sessions.delete(id);return null;}try{const d=createDecipheriv("aes-256-gcm",key,item.iv);d.setAuthTag(item.tag);return Buffer.concat([d.update(item.data),d.final()]).toString("utf8");}catch{if(id)sessions.delete(id);return null;}}
-export async function GET(req:NextRequest){return reply({authenticated:Boolean(session(req))});}
+export async function GET(req:NextRequest){if(req.headers.get("host")!=="localhost:3000")return reply({detail:"Invalid host"},403);return reply({authenticated:Boolean(session(req))});}
 export async function POST(req:NextRequest){
  if(req.headers.get("origin")!==origin||req.headers.get("host")!=="localhost:3000"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({detail:"Invalid request origin"},403);
  try{
- const raw=await req.text();if(raw.length>65536)return reply({detail:"Request too large"},413);
- const body=JSON.parse(raw);
+ const reader=req.body?.getReader();if(!reader)return reply({detail:"Missing body"},400);
+ const chunks:Uint8Array[]=[];let size=0;
+ while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>65536){await reader.cancel();return reply({detail:"Request too large"},413);}chunks.push(part.value);}
+ const raw=Buffer.concat(chunks).toString("utf8");
+ let body;try{body=JSON.parse(raw);}catch{return reply({detail:"Invalid JSON"},400);}
+ if(!body||typeof body!=="object"||Array.isArray(body))return reply({detail:"Invalid body"},400);
  if(body.action==="logout"){clear(req);return expire(reply({authenticated:false}));}
  if(body.action==="login"){
  if(typeof body.code!=="string"||body.code.length>4096||typeof body.verifier!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(body.verifier))return reply({detail:"Invalid callback"},400);
  const response=await fetch((process.env.PILOT_IDENTITY_ORIGIN||"http://127.0.0.1:8080")+"/realms/beadit/protocol/openid-connect/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"authorization_code",client_id:"beadit-pilot",redirect_uri:origin+"/pilot",code:body.code,code_verifier:body.verifier}),cache:"no-store",signal:AbortSignal.timeout(5000),redirect:"error"});
  if(!response.ok)return reply({detail:"Sign-in failed"},401);
- const data=await response.json();if(typeof data.access_token!=="string"||data.access_token.length>8192||!Number.isFinite(data.expires_in)||data.expires_in<=0)return reply({detail:"Invalid token response"},401);
+ const data=await response.json();if(typeof data.access_token!=="string"||data.access_token.length>8192||!Number.isFinite(data.expires_in)||data.expires_in<1)return reply({detail:"Invalid token response"},401);
  for(const [id,item] of sessions)if(item.expires<=Date.now())sessions.delete(id);
  clear(req);if(sessions.size>=100)return reply({detail:"Session capacity reached"},503);
  const id=randomBytes(32).toString("hex"),iv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",key,iv);
