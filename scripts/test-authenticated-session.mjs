@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+const url="http://localhost:3000/api/pilot-session";
+const project="/projects/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+const post=(body,cookie="",origin="http://localhost:3000")=>fetch(url,{method:"POST",headers:{"Content-Type":"application/json",Origin:origin,Cookie:cookie},body:JSON.stringify(body)});
+async function login(code="valid"){
+ const r=await post({action:"login",code,verifier:"a".repeat(43)});
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{authenticated:true});
+ const header=r.headers.get("set-cookie");
+ assert.match(header,/^beadit_session=[a-f0-9]{64};/);
+ assert.match(header,/HttpOnly/i);assert.match(header,/SameSite=strict/i);
+ assert.ok(!header.includes("synthetic-fixture-token"));
+ return header.split(";")[0];
+}
+assert.equal((await post({action:"login",code:"bad",verifier:"a".repeat(43)})).status,401);
+const cookie=await login();
+assert.deepEqual(await (await fetch(url,{headers:{Cookie:cookie}})).json(),{authenticated:true});
+const result=await post({action:"api",path:project+"/tasks"},cookie);
+assert.equal(result.status,200);assert.deepEqual(await result.json(),[{id:"synthetic-task"}]);
+assert.equal((await post({action:"api",path:"/admin"},cookie)).status,400);
+assert.equal((await post({action:"logout"},cookie,"https://example.invalid")).status,403);
+const denied=await post({action:"api",path:project+"/recommendations"},cookie);
+assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{detail:"Not authorized"});
+assert.equal((await post({action:"logout"},cookie)).status,200);
+assert.equal((await post({action:"api",path:project+"/tasks"},cookie)).status,401);
+const expired=await login("short");await new Promise(r=>setTimeout(r,1200));
+assert.equal((await post({action:"api",path:project+"/tasks"},expired)).status,401);
+const revoked=await login();
+assert.equal((await post({action:"api",path:project+"/spatial-assets"},revoked)).status,401);
+assert.equal((await post({action:"api",path:project+"/tasks"},revoked)).status,401);
+console.log("Authenticated synthetic session regression passed");
