@@ -53,6 +53,8 @@ services:
       dockerfile: deployment/api.Dockerfile
     environment:
       DATABASE_URL: postgresql+psycopg://beadit_app:${APP_DB_PASSWORD}@db:5432/beadit
+      PILOT_FIELD_KEYS: ${PILOT_FIELD_KEYS:?Set persistent local field keys}
+      PILOT_FIELD_KEY_VERSION: ${PILOT_FIELD_KEY_VERSION:?Set field key version}
       OIDC_ISSUER: http://localhost:8080/realms/beadit
       OIDC_AUDIENCE: beadit-api
       OIDC_JWKS_URL: http://identity:8080/realms/beadit/protocol/openid-connect/certs
