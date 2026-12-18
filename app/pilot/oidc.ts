@@ -12,7 +12,7 @@ export async function beginLogin(){
  const q=new URLSearchParams({client_id:client,redirect_uri:redirect,response_type:"code",scope:"openid",state,code_challenge:challenge,code_challenge_method:"S256"});
  location.assign(issuer+"/protocol/openid-connect/auth?"+q);
 }
-export async function finishLogin():Promise<string>{
+export async function finishLogin():Promise<boolean>{
  const q=new URLSearchParams(location.search);
  const saved=sessionStorage.getItem(key);
  sessionStorage.removeItem(key);
@@ -20,9 +20,7 @@ export async function finishLogin():Promise<string>{
  if(!saved||q.has("error")||!q.get("code"))throw Error("Invalid callback");
  const pending=JSON.parse(saved);
  if(q.get("state")!==pending.state||Date.now()-pending.created>300000||q.get("iss")!==issuer)throw Error("Invalid callback state");
- const response=await fetch(issuer+"/protocol/openid-connect/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"authorization_code",client_id:client,redirect_uri:redirect,code:q.get("code")!,code_verifier:pending.verifier}),cache:"no-store",credentials:"omit"});
+ const response=await fetch("/api/pilot-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",code:q.get("code"),verifier:pending.verifier}),cache:"no-store"});
  if(!response.ok)throw Error("Token exchange failed");
- const data=await response.json();
- if(typeof data.access_token!=="string"||data.access_token.length>8192)throw Error("Invalid token");
- return data.access_token;
+ return true;
 }
