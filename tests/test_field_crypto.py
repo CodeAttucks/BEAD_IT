@@ -54,3 +54,16 @@ def test_missing_key(keys, monkeypatch):
         seal("synthetic", "tenant", "record", "notes")
     with pytest.raises(ValueError):
         unseal(envelope, "tenant", "record", "notes")
+
+
+@pytest.mark.parametrize("envelope", [None, [], {}, {"v": 1, "sealed": ""}, {"v": "1", "sealed": ""}, {"v": "1", "sealed": "!!!"}, {"v": "1", "sealed": "", "extra": True}])
+def test_malformed_envelope(keys, envelope):
+    with pytest.raises(ValueError):
+        unseal(envelope, "tenant", "record", "notes")
+
+
+def test_retired_key_fails_closed(keys, monkeypatch):
+    old = seal("synthetic", "tenant", "record", "notes")
+    monkeypatch.setenv("PILOT_FIELD_KEYS", json.dumps({"2": base64.b64encode(b"b" * 32).decode()}))
+    with pytest.raises(ValueError, match="key unavailable"):
+        unseal(old, "tenant", "record", "notes")
