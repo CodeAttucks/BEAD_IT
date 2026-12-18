@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from bead_api.grants import Writer, Reader, DB, check_project
+from bead_api.protected_payload import encode_payload, decode_payload
 from bead_api.models import AuditEvent
 from bead_api.pilot import run_agent
 from bead_core.pilot import Agent
@@ -80,7 +81,7 @@ def create_commercial(project_id: UUID, record: CommercialRecord, actor: Writer,
         (id,tenant_id,project_id,kind,payload,created_by)
         VALUES (:id,:tenant,:project,:kind,CAST(:payload AS jsonb),:subject)"""),
         {"id": identifier, "tenant": actor.tenant_id, "project": project_id,
-         "kind": record.kind, "payload": record.model_dump_json(), "subject": actor.subject})
+         "kind": record.kind, "payload": encode_payload(record.model_dump(mode="json"), actor.tenant_id, identifier, "commercial.payload"), "subject": actor.subject})
     session.add(AuditEvent(tenant_id=actor.tenant_id, actor_subject=actor.subject,
         action="commercial.created", resource_type="commercial_record", resource_id=identifier, details={"kind": record.kind}))
     return {"id": identifier}
@@ -89,7 +90,7 @@ def create_commercial(project_id: UUID, record: CommercialRecord, actor: Writer,
 @router.get("/{project_id}/commercial-records")
 def list_commercial(project_id: UUID, actor: Reader, session: DB, limit: int = Query(100, ge=1, le=500)):
     check_project(project_id, actor, session)
-    return [dict(row) for row in session.execute(text("""SELECT id,kind,payload,stage FROM commercial_records
+    return [{**dict(row), "payload": decode_payload(row.payload, actor.tenant_id, row.id, "commercial.payload")} for row in session.execute(text("""SELECT id,kind,payload,stage FROM commercial_records
         WHERE tenant_id=:tenant AND project_id=:project ORDER BY id LIMIT :limit"""),
         {"tenant": actor.tenant_id, "project": project_id, "limit": limit}).mappings()]
 

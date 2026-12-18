@@ -9,6 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from bead_api.database import get_tenant_session
+from bead_api.protected_payload import encode_payload, decode_payload
 from bead_api.models import Project, AuditEvent
 from bead_api.security import Actor, require_roles
 
@@ -42,7 +43,7 @@ def create_record(project_id: UUID, record: GrantRecord, actor: Writer, session:
         (id, tenant_id, project_id, kind, payload, digest, created_by)
         VALUES (:id, :tenant, :project, :kind, CAST(:payload AS jsonb), :digest, :subject)"""),
         {"id": record_id, "tenant": actor.tenant_id, "project": project_id,
-         "kind": record.kind, "payload": payload, "digest": digest, "subject": actor.subject})
+         "kind": record.kind, "payload": encode_payload(record.model_dump(mode="json"), actor.tenant_id, record_id, "grant.payload"), "digest": digest, "subject": actor.subject})
     session.add(AuditEvent(tenant_id=actor.tenant_id, actor_subject=actor.subject,
         action="grant_record.created", resource_type="grant_record", resource_id=record_id,
         details={"digest": digest, "kind": record.kind}))
@@ -56,4 +57,4 @@ def list_records(project_id: UUID, actor: Reader, session: DB,
     rows = session.execute(text("""SELECT id, kind, payload, digest, created_at FROM grant_records
         WHERE tenant_id=:tenant AND project_id=:project ORDER BY id LIMIT :limit OFFSET :offset"""),
         {"tenant": actor.tenant_id, "project": project_id, "limit": limit, "offset": offset})
-    return [dict(row) for row in rows.mappings()]
+    return [{**dict(row), "payload": decode_payload(row.payload, actor.tenant_id, row.id, "grant.payload")} for row in rows.mappings()]

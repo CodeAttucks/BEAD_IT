@@ -20,6 +20,18 @@ if ($true) {
         $value = [BitConverter]::ToString($bytes).Replace("-","").ToLowerInvariant()
         $lines += "$name=$value"
     }
+    $hasKeys = [bool]($lines -match "^PILOT_FIELD_KEYS=")
+    $hasVersion = [bool]($lines -match "^PILOT_FIELD_KEY_VERSION=")
+    if ($hasKeys -ne $hasVersion) { throw "Incomplete field key configuration; restore original keys" }
+    if (-not $hasKeys) {
+        $bytes = New-Object byte[] 32
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        $rng.GetBytes($bytes)
+        $rng.Dispose()
+        $value = [Convert]::ToBase64String($bytes)
+        $lines += ('PILOT_FIELD_KEYS=''{"v1":"' + $value + '"}''')
+        $lines += "PILOT_FIELD_KEY_VERSION=v1"
+    }
     $lines | Set-Content -Encoding ascii ".env.pilot"
 }
 docker --context kiri compose --env-file .env.pilot config --quiet
