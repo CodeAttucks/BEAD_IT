@@ -461,6 +461,21 @@ def create_project(
     return project
 
 
+@app.get("/api/v1/projects/{project_id}/recommendations", response_model=list[RecommendationRead])
+def list_project_recommendations(
+    project_id: UUID,
+    actor: Annotated[Actor, Depends(require_roles("viewer", "program_manager", "tenant_admin", "approver", "analyst"))],
+    session: Annotated[Session, Depends(get_tenant_session, scope="function")],
+    limit: int = Query(default=100, ge=1, le=MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0, le=100000),
+) -> list[Recommendation]:
+    _tenant_project(session, actor, project_id)
+    return list(session.scalars(select(Recommendation).where(
+        Recommendation.tenant_id == actor.tenant_id,
+        Recommendation.project_id == project_id,
+    ).order_by(Recommendation.created_at, Recommendation.id).limit(limit).offset(offset)))
+
+
 @app.post(
     "/api/v1/recommendations",
     response_model=RecommendationRead,
