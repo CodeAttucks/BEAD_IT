@@ -903,3 +903,50 @@ def test_commercial_stage_lifecycle(actor_context):
     assert client.get(url).json()[0]["stage"] == "qualified"
     current["actor"] = Actor(subject="other",tenant_id=uuid4(),roles=frozenset({"program_manager"}),actor_type="human")
     assert client.post(transition,json=change).status_code == 404
+
+
+def test_project_recommendation_register_and_review_lifecycle(actor_context):
+    client, current = actor_context
+    tenant = current["actor"].tenant_id
+    project, sibling, foreign = uuid4(), uuid4(), uuid4()
+    seed_project(project, tenant, "Review project")
+    seed_project(sibling, tenant, "Sibling project")
+    seed_project(foreign, uuid4(), "Foreign project")
+    def propose(pid):
+        response = client.post("/api/v1/recommendations", json={
+            "project_id": str(pid), "source_evidence_ref": "synthetic-evidence",
+            "model_version": "test-1", "rationale": "Synthetic review"})
+        assert response.status_code == 201
+        return response.json()["id"]
+    first, second = propose(project), propose(project)
+    propose(sibling)
+    path = f"/api/v1/projects/{project}/recommendations"
+    listed = client.get(path)
+    assert listed.status_code == 200
+    assert {r["id"] for r in listed.json()} == {first, second}
+    assert listed.json()[0]["source_evidence_ref"] == "synthetic-evidence"
+    assert len(client.get(path + "?limit=1").json()) == 1
+    assert client.get(path + "?limit=501").status_code == 422
+    assert client.get(f"/api/v1/projects/{foreign}/recommendations").status_code == 404
+    decision_path = f"/api/v1/recommendations/{first}/decision"
+    payload = {"decision": "rejected", "rationale": "Independent synthetic review"}
+    assert client.post(decision_path, json=payload).status_code == 403
+    current["actor"] = Actor(subject="independent-reviewer", tenant_id=tenant,
+                             roles=frozenset({"approver"}), actor_type="human")
+    response = client.post(decision_path, json=payload)
+    assert response.status_code == 200
+    assert response.json()["status"] == "rejected"
+    assert client.post(decision_path, json=payload).status_code == 409
+    approved = client.post(f"/api/v1/recommendations/{second}/decision",
+                           json={"decision": "approved", "rationale": "Independent approval"})
+    assert approved.status_code == 200
+    assert {r["status"] for r in client.get(path).json()} == {"approved", "rejected"}
+    with ADMIN_ENGINE.connect() as connection:
+        events = connection.execute(text(
+            "SELECT action FROM audit_events WHERE resource_id=:id AND action='recommendation.rejected'"
+        ), {"id": first}).all()
+    assert len(events) == 1
+    current["actor"] = Actor(subject="foreign-reviewer", tenant_id=uuid4(),
+                             roles=frozenset({"approver"}), actor_type="human")
+    assert client.get(path).status_code == 404
+    assert client.post(decision_path, json=payload).status_code == 404
