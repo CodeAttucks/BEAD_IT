@@ -3,11 +3,13 @@ import {randomBytes,createCipheriv,createDecipheriv} from "node:crypto";
 export const runtime="nodejs";
 const origin="http://localhost:3000";
 const cookie="beadit_session";
+// Secure by default; set PILOT_COOKIE_SECURE=false only for isolated local HTTP development.
+const secureCookie=()=>process.env.PILOT_COOKIE_SECURE!=="false";
 const key=randomBytes(32);
 const sessions=new Map<string,{iv:Buffer;tag:Buffer;data:Buffer;expires:number}>();
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
 function clear(req:NextRequest){const id=req.cookies.get(cookie)?.value;if(id)sessions.delete(id);}
-function expire(res:NextResponse){res.cookies.set(cookie,"",{httpOnly:true,sameSite:"strict",path:"/",maxAge:0,secure:false});return res;}
+function expire(res:NextResponse){res.cookies.set(cookie,"",{httpOnly:true,sameSite:"strict",path:"/",maxAge:0,secure:secureCookie()});return res;}
 function session(req:NextRequest){const id=req.cookies.get(cookie)?.value;const item=id?sessions.get(id):undefined;if(!item||item.expires<=Date.now()){if(id)sessions.delete(id);return null;}try{const d=createDecipheriv("aes-256-gcm",key,item.iv);d.setAuthTag(item.tag);return Buffer.concat([d.update(item.data),d.final()]).toString("utf8");}catch{if(id)sessions.delete(id);return null;}}
 export async function GET(req:NextRequest){if(req.headers.get("host")!=="localhost:3000")return reply({detail:"Invalid host"},403);return reply({authenticated:Boolean(session(req))});}
 export async function POST(req:NextRequest){
@@ -31,7 +33,7 @@ export async function POST(req:NextRequest){
  const encrypted=Buffer.concat([cipher.update(data.access_token,"utf8"),cipher.final()]);
  const seconds=Math.min(900,Math.floor(data.expires_in));
  sessions.set(id,{iv,tag:cipher.getAuthTag(),data:encrypted,expires:Date.now()+seconds*1000});
- const res=reply({authenticated:true});res.cookies.set(cookie,id,{httpOnly:true,sameSite:"strict",path:"/",maxAge:seconds,secure:false});return res;
+ const res=reply({authenticated:true});res.cookies.set(cookie,id,{httpOnly:true,sameSite:"strict",path:"/",maxAge:seconds,secure:secureCookie()});return res;
  }
  if(body.action!=="api")return reply({detail:"Invalid action"},400);
  const token=session(req);if(!token)return expire(reply({detail:"Session expired"},401));
