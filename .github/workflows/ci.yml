@@ -114,14 +114,3 @@ jobs:
 
       - name: Isolated encrypted recovery drill
         run: bash scripts/recovery-drill.sh
-
-  startup-diagnostic:
-    name: Minimal runner startup check
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Confirm workflow and runner startup
-        run: |
-          echo "BEAD_IT Actions startup diagnostic"
-          echo "Runner allocation succeeded."
-          date -u
