@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from bead_api.database import SessionLocal
 from bead_api.worker import process_one
-from test_tenant_api import ADMIN_ENGINE, actor_context, seed_project
+from test_tenant_api import ADMIN_ENGINE, actor_context, clean_database, seed_project, synthetic_field_keys
 
 
 def test_spatial_assets_round_trip_as_bounded_geojson(actor_context):
