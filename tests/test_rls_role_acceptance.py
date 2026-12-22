@@ -12,6 +12,19 @@ TENANT_TABLES = (
     "recommendations",
     "audit_events",
     "agent_tasks",
+    "portfolios",
+    "programs",
+    "work_items",
+    "schedule_dependencies",
+    "budget_records",
+    "change_requests",
+    "raid_items",
+    "contractors",
+    "contractor_performance",
+    "contractor_invoices",
+    "executive_escalations",
+    "kpi_values",
+    "spatial_assets",
 )
 
 
