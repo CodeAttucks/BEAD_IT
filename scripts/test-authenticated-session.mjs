@@ -8,6 +8,7 @@ async function login(code="valid"){
  const header=r.headers.get("set-cookie");
  assert.match(header,/^beadit_session=[a-f0-9]{64};/);
  assert.match(header,/HttpOnly/i);assert.match(header,/SameSite=strict/i);
+ assert.match(header,/; Secure/i,"session cookie must be Secure by default");
  assert.ok(!header.includes("synthetic-fixture-token"));
  return header.split(";")[0];
 }
@@ -20,10 +21,14 @@ assert.equal((await post({action:"api",path:"/admin"},cookie)).status,400);
 assert.equal((await post({action:"logout"},cookie,"https://example.invalid")).status,403);
 const denied=await post({action:"api",path:project+"/recommendations"},cookie);
 assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{detail:"Not authorized"});
-assert.equal((await post({action:"logout"},cookie)).status,200);
+const logout=await post({action:"logout"},cookie);
+assert.equal(logout.status,200);
+assert.match(logout.headers.get("set-cookie")||"",/; Secure/i,"logout expiry cookie must retain Secure");
 assert.equal((await post({action:"api",path:project+"/tasks"},cookie)).status,401);
 const expired=await login("short");await new Promise(r=>setTimeout(r,1200));
-assert.equal((await post({action:"api",path:project+"/tasks"},expired)).status,401);
+const expiry=await post({action:"api",path:project+"/tasks"},expired);
+assert.equal(expiry.status,401);
+assert.match(expiry.headers.get("set-cookie")||"",/; Secure/i,"expired-session cookie must retain Secure");
 const revoked=await login();
 assert.equal((await post({action:"api",path:project+"/spatial-assets"},revoked)).status,401);
 assert.equal((await post({action:"api",path:project+"/tasks"},revoked)).status,401);
