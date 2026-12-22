@@ -93,6 +93,21 @@ services:
     depends_on:
       api:
         condition: service_healthy
+  acceptance:
+    profiles: ["acceptance"]
+    build:
+      context: .
+      dockerfile: deployment/acceptance.Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://beadit_app:${APP_DB_PASSWORD}@db:5432/beadit
+      TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db:5432/beadit
+      PILOT_FIELD_KEYS: ${PILOT_FIELD_KEYS:?Set persistent local field keys}
+      PILOT_FIELD_KEY_VERSION: ${PILOT_FIELD_KEY_VERSION:?Set field key version}
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
 volumes:
   pilot-db:
   pilot-identity:
