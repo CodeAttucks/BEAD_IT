@@ -8,4 +8,4 @@ COPY migrations migrations
 COPY tests tests
 COPY alembic.ini .
 COPY scripts scripts
-CMD ["python", "-m", "pytest", "tests/test_deployment_acceptance.py", "tests/test_two_tenant_acceptance.py", "tests/test_tenant_api.py", "tests/test_worker_restart_recovery.py", "tests/test_worker_retry.py", "tests/test_oidc_security.py", "-v", "--tb=short"]
+CMD ["python", "-m", "pytest", "tests/test_deployment_acceptance.py", "tests/test_two_tenant_acceptance.py", "tests/test_tenant_api.py", "tests/test_worker_restart_recovery.py", "tests/test_worker_retry.py", "tests/test_oidc_security.py", "tests/test_keycloak_realm.py", "-v", "--tb=short"]
