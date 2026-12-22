@@ -5,6 +5,7 @@ RUN pip install --no-cache-dir -r requirements-dev.txt
 COPY bead_api bead_api
 COPY bead_core bead_core
 COPY migrations migrations
+COPY deployment deployment
 COPY tests tests
 COPY alembic.ini .
 COPY scripts scripts
