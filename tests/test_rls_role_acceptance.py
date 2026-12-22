@@ -43,4 +43,5 @@ def test_runtime_role_is_not_superuser_owner_or_rls_bypass():
     assert set(by_name) == set(TENANT_TABLES)
     for table in TENANT_TABLES:
         assert by_name[table].relrowsecurity is True, table
+        assert by_name[table].relforcerowsecurity is True, table
         assert by_name[table].owner != runtime_role, table
