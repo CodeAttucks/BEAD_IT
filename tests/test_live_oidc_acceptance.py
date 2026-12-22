@@ -4,9 +4,9 @@ This test requires a real, short-lived access token obtained through the pilot
 login flow. Never commit tokens or client secrets. Mocked JWT tests remain in
 test_oidc_security.py; this file is the live-provider gate.
 """
+import json
 import os
 from urllib.request import urlopen
-import json
 
 import pytest
 
@@ -18,7 +18,6 @@ ISSUER = os.getenv("OIDC_ISSUER", "").rstrip("/")
 JWKS_URL = os.getenv("OIDC_JWKS_URL", "")
 
 
-@pytest.mark.live_oidc
 @pytest.mark.skipif(
     not (TOKEN and ISSUER and JWKS_URL and os.getenv("OIDC_AUDIENCE")),
     reason="Set live OIDC issuer, audience, JWKS URL and short-lived access token",
