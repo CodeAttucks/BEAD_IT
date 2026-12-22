@@ -17,4 +17,5 @@ assert.equal(logout.status,200);
 assert.match(logout.headers.get("set-cookie")??"",/HttpOnly/i);
 assert.match(logout.headers.get("set-cookie")??"",/SameSite=strict/i);
 assert.match(logout.headers.get("set-cookie")??"",/Max-Age=0/i);
+if(process.env.PILOT_COOKIE_SECURE!=="false") assert.match(logout.headers.get("set-cookie")??"",/; Secure(?:;|$)/i);
 console.log("Unauthenticated gateway regression checks passed");
