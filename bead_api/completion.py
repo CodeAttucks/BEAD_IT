@@ -2,7 +2,7 @@
 from uuid import UUID, uuid4
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import text
 from bead_api.grants import Writer, Reader, DB, check_project
 from bead_api.protected_payload import encode_payload, decode_payload
@@ -136,6 +136,14 @@ class CommercialTransition(BaseModel):
     expected_stage: str = Field(min_length=1, max_length=30)
     stage: str = Field(min_length=1, max_length=30)
     reason: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("expected_stage", "stage", "reason")
+    @classmethod
+    def require_nonblank_value(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Transition values cannot be blank")
+        return value
 
 
 @router.post("/{project_id}/commercial-records/{record_id}/transition")
