@@ -1,0 +1,12 @@
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements-dev.txt .
+RUN pip install --no-cache-dir -r requirements-dev.txt
+COPY bead_api bead_api
+COPY bead_core bead_core
+COPY migrations migrations
+COPY deployment deployment
+COPY tests tests
+COPY alembic.ini .
+COPY scripts scripts
+CMD ["python", "-m", "pytest", "tests/test_deployment_acceptance.py", "tests/test_two_tenant_acceptance.py", "tests/test_tenant_api.py", "tests/test_worker_restart_recovery.py", "tests/test_worker_retry.py", "tests/test_oidc_security.py", "tests/test_keycloak_realm.py", "-v", "--tb=short"]

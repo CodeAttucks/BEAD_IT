@@ -140,3 +140,67 @@ def test_persistent_worker_completes_queued_task_with_pending_human_review(actor
         """), {"id": task["recommendation_id"]}).one()
     assert recommendation.status == "pending"
     assert recommendation.proposed_by == current["actor"].subject
+
+
+def test_complete_crm_lifecycle_for_every_record_type(actor_context):
+    client, current = actor_context
+    project_id = uuid4()
+    tenant_id = current["actor"].tenant_id
+    seed_project(project_id, tenant_id, "Synthetic full CRM lifecycle")
+    lifecycle = {
+        "account": [("new", "active"), ("active", "inactive"), ("inactive", "active")],
+        "contact": [("new", "engaged"), ("engaged", "inactive"), ("inactive", "engaged")],
+        "opportunity": [
+            ("new", "qualified"), ("qualified", "proposal"),
+            ("proposal", "negotiation"), ("negotiation", "won"),
+        ],
+        "support_ticket": [
+            ("new", "open"), ("open", "resolved"), ("resolved", "closed"),
+            ("closed", "open"),
+        ],
+    }
+    expected_events = {}
+
+    for kind, transitions in lifecycle.items():
+        created = client.post(
+            f"/api/v1/projects/{project_id}/commercial-records",
+            json={"kind": kind, "title": f"Synthetic {kind}", "notes": "Lifecycle acceptance"},
+        )
+        assert created.status_code == 201
+        record_id = created.json()["id"]
+        expected_events[str(record_id)] = len(transitions)
+        endpoint = f"/api/v1/projects/{project_id}/commercial-records/{record_id}/transition"
+
+        for expected, stage in transitions:
+            response = client.post(endpoint, json={
+                "expected_stage": expected,
+                "stage": stage,
+                "reason": f"Acceptance evidence for {kind}: {expected} to {stage}",
+            })
+            assert response.status_code == 200
+            assert response.json()["stage"] == stage
+
+        stale = client.post(endpoint, json={
+            "expected_stage": "new",
+            "stage": transitions[0][1],
+            "reason": "Must not overwrite completed lifecycle",
+        })
+        assert stale.status_code == 409
+
+    listed = client.get(f"/api/v1/projects/{project_id}/commercial-records")
+    assert listed.status_code == 200
+    assert {row["kind"]: row["stage"] for row in listed.json()} == {
+        "account": "active",
+        "contact": "engaged",
+        "opportunity": "won",
+        "support_ticket": "open",
+    }
+
+    with ADMIN_ENGINE.connect() as connection:
+        counts = connection.execute(text("""
+            SELECT resource_id, count(*) AS events
+            FROM audit_events
+            WHERE tenant_id=:tenant AND action='commercial.transitioned'
+            GROUP BY resource_id
+        """), {"tenant": tenant_id}).all()
+    assert {str(row.resource_id): row.events for row in counts} == expected_events
