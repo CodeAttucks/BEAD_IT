@@ -34,19 +34,24 @@ services:
     command: ["python", "/realm.py"]
   identity:
     image: quay.io/keycloak/keycloak:26.4.7
-    command: ["start-dev", "--import-realm"]
+    command: ["start", "--import-realm"]
     depends_on:
       realm-init:
         condition: service_completed_successfully
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: pilot-admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${IDENTITY_ADMIN_PASSWORD:?Set local identity password}
-      KC_HOSTNAME: http://localhost:8080
+      KC_HOSTNAME: https://localhost:6443
+      KC_HTTPS_PORT: 6443
+      KC_HTTP_ENABLED: "false"
+      KC_HTTPS_CERTIFICATE_FILE: /opt/keycloak/conf/tls/tls.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /opt/keycloak/conf/tls/tls.key
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:6443:6443/tcp"
     volumes:
       - pilot-identity:/opt/keycloak/data
       - pilot-realm:/opt/keycloak/data/import:ro
+      - ./.local/keycloak-tls:/opt/keycloak/conf/tls:ro
   api:
     build:
       context: .
@@ -55,10 +60,13 @@ services:
       DATABASE_URL: postgresql+psycopg://beadit_app:${APP_DB_PASSWORD}@db:5432/beadit
       PILOT_FIELD_KEYS: ${PILOT_FIELD_KEYS:?Set persistent local field keys}
       PILOT_FIELD_KEY_VERSION: ${PILOT_FIELD_KEY_VERSION:?Set field key version}
-      OIDC_ISSUER: http://localhost:8080/realms/beadit
+      OIDC_ISSUER: https://localhost:6443/realms/beadit
       OIDC_AUDIENCE: beadit-api
-      OIDC_JWKS_URL: http://identity:8080/realms/beadit/protocol/openid-connect/certs
+      OIDC_JWKS_URL: https://identity:6443/realms/beadit/protocol/openid-connect/certs
       OIDC_ROLES_CLAIM: realm_access.roles
+      SSL_CERT_FILE: /run/keycloak-tls/tls.crt
+    volumes:
+      - ./.local/keycloak-tls/tls.crt:/run/keycloak-tls/tls.crt:ro
     depends_on:
       bootstrap:
         condition: service_completed_successfully
@@ -86,8 +94,11 @@ services:
       context: .
       dockerfile: deployment/frontend.Dockerfile
     environment:
-      PILOT_IDENTITY_ORIGIN: http://identity:8080
+      PILOT_IDENTITY_ORIGIN: https://identity:6443
       PILOT_API_ORIGIN: http://api:8000
+      NODE_EXTRA_CA_CERTS: /run/keycloak-tls/tls.crt
+    volumes:
+      - ./.local/keycloak-tls/tls.crt:/run/keycloak-tls/tls.crt:ro
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

@@ -1,4 +1,5 @@
 # BEAD_IT - Environment and Secrets
+.local/
 .env
 .env.*
 !.env.example

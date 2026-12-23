@@ -1,6 +1,8 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
 
+if (-not (Test-Path ".local/keycloak-tls/tls.crt") -or -not (Test-Path ".local/keycloak-tls/tls.key")) { throw "Missing local Keycloak TLS certificate/key. Run scripts/prepare-keycloak-tls.ps1." }
+
 if (-not (Test-Path ".env.pilot")) {
     throw "Missing .env.pilot. Run scripts/start-pilot.ps1 once to generate local-only credentials."
 }
@@ -17,7 +19,7 @@ Invoke-Docker @("compose", "version")
 Invoke-Docker @("compose", "--env-file", ".env.pilot", "config", "--quiet")
 
 $frontend = "http://127.0.0.1:3000/"
-$discovery = "http://127.0.0.1:8080/realms/beadit/.well-known/openid-configuration"
+$discovery = "https://localhost:6443/realms/beadit/.well-known/openid-configuration"
 function Wait-Http([string]$Url, [string]$Name) {
     for ($attempt = 1; $attempt -le 30; $attempt++) {
         try {
