@@ -1,5 +1,7 @@
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
+./scripts/prepare-keycloak-tls.ps1
+if ($LASTEXITCODE -ne 0) { throw "Keycloak TLS preparation failed" }
 # Fail before changing local files if the authorized runtime is unavailable.
 docker --context kiri version
 if ($LASTEXITCODE -ne 0) { throw "Kiri Docker context unavailable" }
