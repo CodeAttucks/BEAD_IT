@@ -1,4 +1,4 @@
-const issuer="http://localhost:8080/realms/beadit";
+const issuer="https://localhost:6443/realms/beadit";
 const redirect="http://localhost:3000/pilot";
 const client="beadit-pilot";
 const key="beadit.pkce";
