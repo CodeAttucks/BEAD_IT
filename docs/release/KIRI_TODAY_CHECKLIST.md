@@ -11,6 +11,8 @@
 - Preserve the existing `.env.pilot`, database volume, identity volume, and field-encryption keys. Do not regenerate keys for an existing database.
 - Do not run `docker compose down -v`, `docker volume prune`, or expose ports beyond localhost.
 - Use only synthetic users and data.
+- Confirm local Keycloak TLS files exist under `.local/keycloak-tls/`; the private key is ignored by Git and must never be committed or shared.
+- Keycloak is exposed only on `127.0.0.1:6443/tcp` over HTTPS. Its certificate is self-signed for this local pilot; browser trust must be established on the pilot PC before treating the warning-free browser result as passed.
 
 ## Start / automated acceptance
 
@@ -25,11 +27,11 @@ docker context ls
 ./scripts/accept-pilot.ps1
 ```
 
-The acceptance script validates Compose configuration, frontend HTTP, Keycloak OIDC discovery, API health, PostgreSQL-backed GIS/CRM/worker/tenant regression tests, and a real worker-container restart. It never prints environment values.
+The acceptance script validates Compose configuration, frontend HTTP, Keycloak HTTPS/OIDC discovery, API health, PostgreSQL-backed GIS/CRM/worker/tenant regression tests, and a real worker-container restart. It never prints environment values.
 
 ## Required browser checks
 
-Open `http://127.0.0.1:3000/pilot`.
+Open `http://127.0.0.1:3000/pilot`. Keycloak OIDC discovery is served at `https://localhost:6443/realms/beadit/.well-known/openid-configuration`.
 
 1. Sign in as `pilot-1` (Tenant A). Confirm the session and project list load.
 2. Open a protected route in a private/incognito window without signing in. Confirm access is denied or redirected to login.
@@ -52,4 +54,4 @@ Record date/time, Kiri version, Docker/Compose versions, branch, exact SHA, serv
 
 Stop and report NO-GO if the existing Kiri context is unavailable, Compose config fails, any service is unhealthy, OIDC login fails, a tenant boundary is crossed, unauthorized actions succeed, worker state is lost/duplicated, field keys are missing, or persistent volumes are at risk.
 
-A successful automated script is not a substitute for the browser checks above. This pilot is not production/FedRAMP-authorized and does not establish measured RTO/RPO, independent security approval, or production key custody.
+A successful automated script is not a substitute for the browser checks above. Verify the Keycloak certificate SAN includes `localhost` and `identity`; do not disable TLS verification to work around trust failures. This pilot is not production/FedRAMP-authorized and does not establish measured RTO/RPO, independent security approval, or production key custody.
