@@ -16,6 +16,8 @@
 
 ## Start / automated acceptance
 
+**Safety gate:** Run acceptance only after the isolated `acceptance-db` and `acceptance-bootstrap` services are present in Compose. Integration fixtures truncate tables; never point them at the persistent pilot database. The isolated database uses temporary storage and is not a backup or live-data validation.
+
 From PowerShell at the repository root:
 
 ```powershell
