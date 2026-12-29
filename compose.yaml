@@ -104,21 +104,46 @@ services:
     depends_on:
       api:
         condition: service_healthy
+  acceptance-db:
+    profiles: ["acceptance"]
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: beadit_acceptance
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set local password}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d beadit_acceptance"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  acceptance-bootstrap:
+    profiles: ["acceptance"]
+    build:
+      context: .
+      dockerfile: deployment/api.Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@acceptance-db:5432/beadit_acceptance
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set local app password}
+    command: ["python", "deployment/bootstrap.py"]
+    depends_on:
+      acceptance-db:
+        condition: service_healthy
   acceptance:
     profiles: ["acceptance"]
     build:
       context: .
       dockerfile: deployment/acceptance.Dockerfile
     environment:
-      DATABASE_URL: postgresql+psycopg://beadit_app:${APP_DB_PASSWORD}@db:5432/beadit
-      TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db:5432/beadit
+      DATABASE_URL: postgresql+psycopg://beadit_app:${APP_DB_PASSWORD}@acceptance-db:5432/beadit_acceptance
+      TEST_ADMIN_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@acceptance-db:5432/beadit_acceptance
       PILOT_FIELD_KEYS: ${PILOT_FIELD_KEYS:?Set persistent local field keys}
       PILOT_FIELD_KEY_VERSION: ${PILOT_FIELD_KEY_VERSION:?Set field key version}
     depends_on:
-      bootstrap:
+      acceptance-bootstrap:
         condition: service_completed_successfully
-      api:
-        condition: service_healthy
+
 volumes:
   pilot-db:
   pilot-identity:
