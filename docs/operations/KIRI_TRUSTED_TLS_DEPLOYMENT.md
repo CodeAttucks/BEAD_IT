@@ -102,6 +102,10 @@ Resolve-DnsName "_acme-challenge.$pilotHost" -Type TXT -Server 1.1.1.1
 ```
 
 The helper prompts securely for the account token and never prints the URL.
+It normalizes Windows PowerShell byte-array or text responses; it distinguishes
+provider rejection from HTTPS failure without logging credential-bearing URLs.
+On an authorized computer with no enforced execution policy, use a session-only
+RemoteSigned policy if required; do not change machine or user policies.
 Confirm the returned TXT value matches Certbot (allow DNS propagation).
 Then press Enter in Certbot. After staging succeeds, clear the TXT value with
 `.\scripts\set-kiri-duckdns-challenge.ps1 -Hostname $pilotHost -Clear`.
