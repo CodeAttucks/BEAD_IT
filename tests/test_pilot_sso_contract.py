@@ -17,7 +17,9 @@ def test_provider_logout_uses_fixed_registered_return():
     assert 'client_id:client,post_logout_redirect_uri:redirect' in oidc
     assert 'issuer+"/protocol/openid-connect/logout?"' in oidc
     assert 'sessionStorage.removeItem(key)' in oidc.split("export function endLogin")[1]
-    assert '"post.logout.redirect.uris": "http://localhost:3000/pilot"' in source("deployment/realm.py")
+    from deployment.realm import realm
+    client = realm(["A" * 40, "B" * 40])["clients"][0]
+    assert client["attributes"]["post.logout.redirect.uris"] == "http://localhost:3000/pilot"
 
 def test_local_logout_precedes_provider_redirect():
     page = source("app/pilot/page.tsx")

@@ -1,10 +1,11 @@
 import {NextRequest,NextResponse} from "next/server";
 import {randomBytes,createCipheriv,createDecipheriv} from "node:crypto";
+import {pilotOrigin as origin} from "../../pilot/pilot-config";
 export const runtime="nodejs";
-const origin="http://localhost:3000";
+const host=new URL(origin).host;
 const cookie="beadit_session";
 // Secure by default; set PILOT_COOKIE_SECURE=false only for isolated local HTTP development.
-const secureCookie=()=>process.env.PILOT_COOKIE_SECURE!=="false";
+const secureCookie=()=>origin.startsWith("https://")||process.env.PILOT_COOKIE_SECURE!=="false";
 const key=randomBytes(32);
 const sessions=new Map<string,{iv:Buffer;tag:Buffer;data:Buffer;expires:number}>();
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -23,13 +24,13 @@ function identityClaims(token:string){
  }catch{return null;}
 }
 export async function GET(req:NextRequest){
- if(req.headers.get("host")!=="localhost:3000")return reply({detail:"Invalid host"},403);
+ if(req.headers.get("host")!==host)return reply({detail:"Invalid host"},403);
  const token=session(req);if(!token)return expire(reply({authenticated:false}));
  const id=req.cookies.get(cookie)?.value;const item=id?sessions.get(id):undefined;
  return reply({authenticated:true,identity:identityClaims(token),expires_at:item?new Date(item.expires).toISOString():null});
 }
 export async function POST(req:NextRequest){
- if(req.headers.get("origin")!==origin||req.headers.get("host")!=="localhost:3000"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({detail:"Invalid request origin"},403);
+ if(req.headers.get("origin")!==origin||req.headers.get("host")!==host||!req.headers.get("content-type")?.startsWith("application/json"))return reply({detail:"Invalid request origin"},403);
  try{
  const reader=req.body?.getReader();if(!reader)return reply({detail:"Missing body"},400);
  const chunks:Uint8Array[]=[];let size=0;

@@ -5,7 +5,7 @@ http.createServer(async(req,res)=>{
  if(req.method!=="POST"||req.url!=="/realms/beadit/protocol/openid-connect/token")return send(res,404,{});
  let body="";for await(const chunk of req)body+=chunk;
  const p=new URLSearchParams(body);
- if(p.get("client_id")!=="beadit-pilot"||p.get("code_verifier")!=="a".repeat(43)||!["valid","short"].includes(p.get("code")))return send(res,400,{error:"invalid_grant"});
+ if((process.env.FIXTURE_EXPECTED_REDIRECT&&p.get("redirect_uri")!==process.env.FIXTURE_EXPECTED_REDIRECT)||p.get("client_id")!=="beadit-pilot"||p.get("code_verifier")!=="a".repeat(43)||!["valid","short"].includes(p.get("code")))return send(res,400,{error:"invalid_grant"});
  send(res,200,{access_token:token,expires_in:p.get("code")==="short"?1:60});
 }).listen(18080,"127.0.0.1");
 http.createServer((req,res)=>{
