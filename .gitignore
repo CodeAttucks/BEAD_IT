@@ -62,3 +62,15 @@ logs/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local pilot recovery and credential artifacts
+*.dump
+*.pgdump
+*.sql.gz
+*.p12
+*.jks
+*.keystore
+compose.yaml.backup*
+compose.yml.backup*
+BEAD_IT-Secure-Backups/
+BEAD_IT-Backup-*/
