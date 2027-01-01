@@ -5,7 +5,8 @@ from pathlib import Path
 from deployment.realm import realm
 
 ROOT = Path(__file__).resolve().parents[1]
-ORIGIN = "https://beadit-pilot-example.duckdns.org"
+HOST = "beadit-pilot-example.duckdns.org"
+ORIGIN = f"https://{HOST}:9443"
 PASSWORDS = ["A" * 40, "B" * 40]
 
 
@@ -25,9 +26,16 @@ class TrustedTLSContract(unittest.TestCase):
     def test_reject_invalid_public_origin(self):
         for origin in ("http://example.invalid", ORIGIN + "/", ORIGIN + "/pilot",
                        ORIGIN + "?redirect=x", ORIGIN + "#x",
-                       "https://user@example.invalid", ORIGIN + ":8443"):
+                       "https://user@example.invalid", f"https://{HOST}:8443",
+                       f"https://{HOST}:443", f"https://{HOST}:09443"):
             with self.subTest(origin=origin), self.assertRaises(ValueError):
                 realm(PASSWORDS, origin)
+
+    def test_standard_https_origin_preserved(self):
+        origin = f"https://{HOST}"
+        client = realm(PASSWORDS, origin)["clients"][0]
+        self.assertEqual(client["redirectUris"], [origin + "/pilot"])
+        self.assertEqual(client["webOrigins"], [origin])
 
     def test_local_registration_preserved(self):
         client = realm(PASSWORDS)["clients"][0]
@@ -39,7 +47,7 @@ class TrustedTLSContract(unittest.TestCase):
         compose = self.source("compose.kiri-tls.yaml")
         self.assertIn("name: beadit-kiri-tls", compose)
         self.assertEqual(compose.count("    ports:"), 1)
-        self.assertIn('"127.0.0.1:443:443/tcp"', compose)
+        self.assertIn('"127.0.0.1:9443:9443/tcp"', compose)
         self.assertNotIn("8443", compose)
         self.assertNotIn("pilot-db:", compose)
         self.assertIn("KC_DB_USERNAME: keycloak_app", compose)
@@ -47,6 +55,8 @@ class TrustedTLSContract(unittest.TestCase):
         self.assertIn("ipv4_address: 172.30.90.2", compose)
         self.assertIn("KC_HOSTNAME_STRICT: \"true\"", compose)
         self.assertIn("OIDC_ISSUER: https://", compose)
+        self.assertEqual(compose.count(":9443"), 6)
+        self.assertNotIn("127.0.0.1:443:", compose)
         self.assertIn("OIDC_JWKS_URL: http://identity:8080", compose)
         self.assertIn("internal: true", compose)
         self.assertIn("public-tls:/certs:ro", compose)
@@ -60,7 +70,9 @@ class TrustedTLSContract(unittest.TestCase):
         self.assertIn("@dashboard path /pilot /pilot/ /api/pilot-session /_next/static/* /favicon.ico", proxy)
         self.assertIn("respond 404", proxy)
         self.assertIn("header_up X-Forwarded-Proto https", proxy)
-        self.assertIn("header_up X-Forwarded-Port 443", proxy)
+        self.assertIn("https://{$PILOT_PUBLIC_HOST}:9443", proxy)
+        self.assertIn("header_up X-Forwarded-Host {$PILOT_PUBLIC_HOST}:9443", proxy)
+        self.assertIn("header_up X-Forwarded-Port 9443", proxy)
         self.assertNotIn("tls internal", proxy)
         self.assertNotIn("tls_insecure_skip_verify", proxy)
 

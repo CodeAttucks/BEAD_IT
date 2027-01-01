@@ -3,7 +3,8 @@
 // claim to verify CA trust, Caddy, Keycloak or live browser redirects.
 import assert from "node:assert/strict";
 import http from "node:http";
-const host="beadit-pilot-example.duckdns.org";
+const hostname="beadit-pilot-example.duckdns.org";
+const host=hostname+":9443";
 const origin="https://"+host;
 function request(body,{requestHost=host,requestOrigin=origin,cookie="",method="POST"}={}){
  return new Promise((resolve,reject)=>{
@@ -20,6 +21,9 @@ function request(body,{requestHost=host,requestOrigin=origin,cookie="",method="P
 }
 assert.equal((await request(null,{method:"GET",requestHost:"localhost:3000"})).status,403);
 assert.equal((await request({action:"logout"},{requestOrigin:"https://attacker.invalid"})).status,403);
+assert.equal((await request({action:"logout"},{requestOrigin:"https://"+hostname})).status,403);
+assert.equal((await request(null,{method:"GET",requestHost:hostname})).status,403);
+assert.equal((await request(null,{method:"GET",requestHost:hostname+":8443"})).status,403);
 assert.equal((await request({action:"logout"},{requestHost:"attacker.invalid"})).status,403);
 assert.equal((await request({action:"api",path:"/projects"})).status,401);
 const login=await request({action:"login",code:"valid",verifier:"a".repeat(43)});

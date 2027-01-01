@@ -6,7 +6,7 @@ services:
     environment:
       PILOT_PUBLIC_HOST: ${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}
     ports:
-      - "127.0.0.1:443:443/tcp"
+      - "127.0.0.1:9443:9443/tcp"
     volumes:
       - ./infra/kiri-tls/Caddyfile:/etc/caddy/Caddyfile:ro
       - public-tls:/certs:ro
@@ -86,7 +86,7 @@ services:
   realm-init:
     image: python:3.12-slim
     environment:
-      PILOT_PUBLIC_ORIGIN: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}
+      PILOT_PUBLIC_ORIGIN: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}:9443
       PILOT_USER1_PASSWORD: ${PILOT_USER1_PASSWORD:?Generate hosted pilot password}
       PILOT_USER2_PASSWORD: ${PILOT_USER2_PASSWORD:?Generate hosted pilot password}
     volumes:
@@ -101,7 +101,7 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: pilot-admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${IDENTITY_ADMIN_PASSWORD:?Generate hosted identity admin password}
-      KC_HOSTNAME: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}
+      KC_HOSTNAME: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}:9443
       KC_HOSTNAME_STRICT: "true"
       KC_HTTP_ENABLED: "true"
       KC_PROXY_HEADERS: xforwarded
@@ -128,7 +128,7 @@ services:
       DATABASE_URL: postgresql+psycopg://beadit_app:${APP_DB_PASSWORD:?Generate hosted DB credentials}@db:5432/beadit
       PILOT_FIELD_KEYS: ${PILOT_FIELD_KEYS:?Generate hosted field keys}
       PILOT_FIELD_KEY_VERSION: ${PILOT_FIELD_KEY_VERSION:?Set hosted field key version}
-      OIDC_ISSUER: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}/realms/beadit
+      OIDC_ISSUER: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}:9443/realms/beadit
       OIDC_AUDIENCE: beadit-api
       OIDC_JWKS_URL: http://identity:8080/realms/beadit/protocol/openid-connect/certs
       OIDC_ROLES_CLAIM: realm_access.roles
@@ -164,7 +164,7 @@ services:
       context: .
       dockerfile: deployment/frontend.Dockerfile
       args:
-        NEXT_PUBLIC_PILOT_ORIGIN: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}
+        NEXT_PUBLIC_PILOT_ORIGIN: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}:9443
     environment:
       PILOT_IDENTITY_ORIGIN: http://identity:8080
       PILOT_API_ORIGIN: http://api:8000

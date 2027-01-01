@@ -71,8 +71,8 @@ jobs:
 
       - name: Build and test fixed HTTPS origin (synthetic fixture only)
         env:
-          NEXT_PUBLIC_PILOT_ORIGIN: https://beadit-pilot-example.duckdns.org
-          FIXTURE_EXPECTED_REDIRECT: https://beadit-pilot-example.duckdns.org/pilot
+          NEXT_PUBLIC_PILOT_ORIGIN: https://beadit-pilot-example.duckdns.org:9443
+          FIXTURE_EXPECTED_REDIRECT: https://beadit-pilot-example.duckdns.org:9443/pilot
           PILOT_COOKIE_SECURE: "false"
         run: |
           npm run build
@@ -84,7 +84,7 @@ jobs:
           server=$!
           trap 'kill "$server" "$fixture" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
-            if curl -fsS -H 'Host: beadit-pilot-example.duckdns.org' http://127.0.0.1:3000/api/pilot-session >/dev/null; then break; fi
+            if curl -fsS -H 'Host: beadit-pilot-example.duckdns.org:9443' http://127.0.0.1:3000/api/pilot-session >/dev/null; then break; fi
             sleep 1
           done
           node scripts/test-trusted-tls-session.mjs

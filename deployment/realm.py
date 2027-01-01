@@ -9,11 +9,15 @@ TENANTS = ("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-2222
 def realm(passwords, origin="http://localhost:3000"):
     # The browser and server must use one exact registered public origin.
     parsed = urlsplit(origin)
-    if origin != "http://localhost:3000" and (
-        parsed.scheme != "https" or not parsed.hostname or parsed.netloc != parsed.hostname
-        or origin != f"https://{parsed.hostname}" or "." not in parsed.hostname
-    ):
-        raise ValueError("An exact HTTPS pilot origin is required")
+    if origin != "http://localhost:3000":
+        port = parsed.port
+        expected = f"https://{parsed.hostname}" + (":9443" if port == 9443 else "")
+        if (
+            parsed.scheme != "https" or not parsed.hostname or "." not in parsed.hostname
+            or port not in (None, 9443) or parsed.username is not None or parsed.password is not None
+            or origin != expected
+        ):
+            raise ValueError("An exact HTTPS pilot origin is required")
     redirect = origin + "/pilot"
     if len(passwords) != 2 or any(len(p) < 32 for p in passwords) or passwords[0] == passwords[1]:
         raise ValueError("Distinct generated pilot passwords required")

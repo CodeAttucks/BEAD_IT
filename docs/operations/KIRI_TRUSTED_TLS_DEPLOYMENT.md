@@ -21,17 +21,20 @@ account-level credential handling; do not use a label shared with other services
 - Manual Certbot: https://eff-certbot.readthedocs.io/en/stable/using.html
 - Caddy explicit certificate: https://caddyserver.com/docs/caddyfile/directives/tls
 
-Reserve port TCP 443 on loopback, **not** TCP 8443. The existing pilot and K3s
-can remain unchanged. If port 443 is occupied, stop and review a revised port
-plan (public origin, redirect, issuer and gateway must agree). Check available
+Reserve port TCP 9443 on loopback, **not** TCP 443, 6443 or 8443.
+The operator found TCP 443 in use by WSL relay; leave that process running.
+The existing pilot and K3s can remain unchanged. If port 9443 is occupied,
+stop and review a revised port plan (public origin, redirect, issuer and
+gateway must agree). DNS-01 uses the hostname only, not the HTTPS port.
+Check available
 CPU/memory/disk; the extra PostgreSQL and Keycloak instances may exceed Kiri's
 capacity. A controlled old-pilot shutdown is a separate owner decision. Do not
 stop or remove the current project, backups, or volumes as a deployment step.
 
-Only Caddy publishes a port, on `127.0.0.1:443`. Keycloak uses a separate
+Only Caddy publishes a port, on `127.0.0.1:9443`. Keycloak uses a separate
 PostgreSQL database and non-superuser login; its management/admin endpoints and
 master realm are excluded from the public-facing proxy. The browser uses
-`https://<reserved-host>/pilot`, same-origin session APIs and realm endpoints.
+`https://<reserved-host>:9443/pilot`, same-origin session APIs and realm endpoints.
 The frontend/API use HTTP on segmented, private Docker bridge networks for
 internal token exchange/JWKS; the external issuer remains HTTPS. The proxy
 terminates TLS and overwrites forwarded protocol/port, and Keycloak trusts
@@ -62,7 +65,7 @@ Set-Location "$HOME\Downloads\BEAD_IT-PILOT"
 $pilotHost = (Read-Host "Enter your reserved DuckDNS hostname").Trim().ToLowerInvariant()
 Resolve-DnsName $pilotHost -Type A
 Resolve-DnsName $pilotHost -Type AAAA -ErrorAction SilentlyContinue
-Get-NetTCPConnection -LocalPort 443 -State Listen -ErrorAction SilentlyContinue
+Get-NetTCPConnection -LocalPort 9443 -State Listen -ErrorAction SilentlyContinue
 docker --context kiri ps
 docker --context kiri network ls
 docker --context kiri info --format '{{.NCPU}} CPUs; {{.MemTotal}} bytes memory'
@@ -165,8 +168,8 @@ machine through an approved local credential manager; never paste or publish.
 ## 4. Acceptance evidence (fresh synthetic data only)
 
 ```powershell
-$origin = "https://$pilotHost"
-$mapping = "${pilotHost}:443:127.0.0.1"
+$origin = "https://${pilotHost}:9443"
+$mapping = "${pilotHost}:9443:127.0.0.1"
 curl.exe --resolve $mapping --fail --silent --show-error "$origin/realms/beadit/.well-known/openid-configuration" |
     ConvertFrom-Json | Select-Object issuer, authorization_endpoint, token_endpoint, jwks_uri
 curl.exe --resolve $mapping --fail --silent --show-error -o NUL -w "Dashboard HTTP %{http_code}" "$origin/pilot"
@@ -189,7 +192,7 @@ Never import legacy pilot data or encryption keys for this test.
 
 Record sanitized certificate issuer, SAN, expiry, fingerprint, HTTP outcomes,
 container ports and regression counts, no full token/cookie/credential output.
-Inspect that Caddy alone binds loopback 443, old pilot is unchanged and no
+Inspect that Caddy alone binds loopback 9443, old pilot is unchanged and no
 router, firewall or cloud changes were made. From a second device confirm the
 service isn't reachable over LAN. Review full CI, DevSecOps, CodeQL, image
 vulnerabilities, branch and repository visibility controls; currently no
