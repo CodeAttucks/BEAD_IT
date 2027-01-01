@@ -54,7 +54,7 @@ export async function POST(req:NextRequest){
  if(body.action!=="api")return reply({detail:"Invalid action"},400);
  const token=session(req);if(!token)return expire(reply({detail:"Session expired"},401));
  const path=body.path;
- if(typeof path!=="string"||path.length>512||!/^\/(projects\/[0-9a-f-]{36}\/(spatial-assets|tasks(?:\/[0-9a-f-]{36}\/execute)?|commercial-records(?:\/[0-9a-f-]{36}\/transition)?|target-score|financial-scenario|recommendations)|recommendations\/[0-9a-f-]{36}\/decision)(\?limit=100&offset=\d{1,6})?$/i.test(path))return reply({detail:"Unsupported endpoint"},400);
+ if(typeof path!=="string"||path.length>512||!(path==="/projects"&&body.payload===undefined)&&!/^\/(projects\/[0-9a-f-]{36}\/(spatial-assets|tasks(?:\/[0-9a-f-]{36}\/execute)?|commercial-records(?:\/[0-9a-f-]{36}\/transition)?|target-score|financial-scenario|recommendations)|recommendations\/[0-9a-f-]{36}\/decision)(\?limit=100&offset=\d{1,6})?$/i.test(path))return reply({detail:"Unsupported endpoint"},400);
  const response=await fetch((process.env.PILOT_API_ORIGIN||"http://127.0.0.1:8000")+"/api/v1"+path,{method:body.payload===undefined?"GET":"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:body.payload===undefined?undefined:JSON.stringify(body.payload),cache:"no-store",signal:AbortSignal.timeout(15000),redirect:"error"});
  if(response.status===401){clear(req);return expire(reply({detail:"Session expired"},401));}
  if(!response.ok)return reply({detail:response.status===403?"Not authorized":response.status===409?"Conflict; reload before retrying":"Request failed"},response.status);
