@@ -14,14 +14,18 @@ export default function Pilot(){
  const [token,setToken]=useState(false);const [project,setProject]=useState("");const [result,setResult]=useState("");const [features,setFeatures]=useState<Feature[]>([]);const [agent,setAgent]=useState("executive");const [task,setTask]=useState("");
  const scope=useRef(0);
  const sessionGeneration=useRef(0);
+ const loggingOut=useRef(false);const identityKey=useRef<string|null>(null);
  useEffect(()=>{
   let stopped=false;let timer:ReturnType<typeof setInterval>|undefined;
   async function refresh(){
+   if(loggingOut.current)return;
    const generation=sessionGeneration.current;
    try{
     const r=await fetch("/api/pilot-session",{cache:"no-store"});const d=await r.json();
     if(stopped||generation!==sessionGeneration.current)return;
     if(!r.ok||d.authenticated!==true)throw Error("Session unavailable");
+    const nextKey=d.identity?JSON.stringify([d.identity.subject,d.identity.tenant_id,d.identity.roles]):null;
+    if(identityKey.current!==nextKey){scope.current++;setFeatures([]);setTasks(null);setCrm(null);setScore(null);setTask("");setResult("");identityKey.current=nextKey;}
     setIdentity(d.identity??null);setExpires(d.expires_at??null);setToken(true);
    }catch{
     if(stopped||generation!==sessionGeneration.current)return;
@@ -53,7 +57,7 @@ export default function Pilot(){
  const minX=coords.length?Math.min(...coords.map(p=>p[0])):-180,maxX=coords.length?Math.max(...coords.map(p=>p[0])):180,minY=coords.length?Math.min(...coords.map(p=>p[1])):-90,maxY=coords.length?Math.max(...coords.map(p=>p[1])):90;
  const xy=(p:number[])=>[360+(p[0]-(minX+maxX)/2)*640/Math.max(maxX-minX,1),180-(p[1]-(minY+maxY)/2)*280/Math.max(maxY-minY,1)];
  return <main className="pilot-shell"><header className="pilot-hero"><small>BEAD_IT™ / INVESTOR PILOT</small><h1>Executive Command Center</h1><p>Broadband infrastructure · Advisory automation · Commercial intelligence</p><small>Synthetic data only • Human-supervised decisions</small></header><nav className="pilot-nav" aria-label="Dashboard sections"><a href="#infrastructure">Infrastructure</a><a href="#agents">AI program office</a><a href="#commercial">Commercial intelligence</a><a href="#approval">Human approval</a><a href="#financial">Financial intelligence</a><a href="#evidence">Evidence</a></nav>
- <button onClick={()=>beginLogin().catch(()=>setResult("Unable to start sign-in."))}>Sign in with BEAD_IT</button> <button onClick={async()=>{sessionGeneration.current++;scope.current++;setIdentity(null);setExpires(null);setToken(false);setFeatures([]);setTasks(null);setCrm(null);setScore(null);setTask("");setProject("");setResult("");try{const r=await fetch("/api/pilot-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"})});if(!r.ok)throw Error();}catch{setResult("Server logout not confirmed. Retry logout.");}}}>Sign out of pilot</button> <span role="status">{token?"Signed in":"Not signed in"}</span><br/>
+ <button onClick={()=>beginLogin().catch(()=>setResult("Unable to start sign-in."))}>Sign in with BEAD_IT</button> <button onClick={async()=>{loggingOut.current=true;sessionGeneration.current++;scope.current++;setIdentity(null);setExpires(null);setToken(false);setFeatures([]);setTasks(null);setCrm(null);setScore(null);setTask("");setProject("");setResult("");try{const r=await fetch("/api/pilot-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"})});if(!r.ok)throw Error();}catch{setResult("Server logout not confirmed. Retry logout.");}finally{sessionGeneration.current++;}}}>Sign out of pilot</button> <span role="status">{token?"Signed in":"Not signed in"}</span><br/>
  <section aria-label="Session identity" style={{border:"1px solid #d5e1e5",borderRadius:8,padding:12,margin:"12px 0"}}><h2>Session identity</h2>{token?identity?<><p><strong>{identity.username??identity.subject}</strong> · {identity.roles.join(", ")||"No realm roles reported"}</p><p>Tenant: <code>{identity.tenant_id}</code></p><p>Session expires: {expires?new Date(expires).toLocaleString():"Unavailable"}</p><small>Identity provider claims for display; API authorization is enforced separately.</small></>:<p>Identity claims unavailable. Do not use this session for tenant acceptance testing.</p>:<p>Not signed in</p>}</section>
  <label>Project UUID <input value={project} onChange={e=>{scope.current++;setProject(e.target.value);setFeatures([]);setTasks(null);setCrm(null);setScore(null);setTask("");setResult("");}}/></label>
  {notice&&<p role="alert">{notice}</p>}<div className="pilot-kpis">{[["Spatial assets",features.length?String(features.length):"—"],["Completed tasks",tasks?String(tasks.filter(t=>t.completed).length)+"/"+tasks.length:"—"],["Commercial records",crm?String(crm.length):"—"],["Target score",score===null?"—":score+"/100"]].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div><section id="infrastructure"><h2>Spatial infrastructure</h2><p>{features.length} loaded assets · {new Set(features.filter(f=>f.geometry.type==="Point").map(f=>JSON.stringify(f.geometry.coordinates))).size} distinct point locations. Coincident assets may overlap.</p><button onClick={()=>call("/spatial-assets",{label:"Synthetic tower",kind:"tower",coordinates:[[-120,47]]})}>Add synthetic tower</button> <button onClick={()=>call("/spatial-assets")}>Load map</button>
