@@ -12,6 +12,7 @@ REQUIRED = {
     'tests/test_field_crypto.py', 'tests/test_worker_retry.py',
     'scripts/test-authenticated-session.mjs', 'scripts/pilot-session-fixture.mjs',
     'scripts/test-pilot-session.mjs', 'scripts/recovery-drill.sh',
+    'tests/test_kiri_trusted_tls.py', 'scripts/test-trusted-tls-session.mjs',
     'tests/test_payload_recovery.py', 'tests/test_two_tenant_acceptance.py',
     'tests/test_advisory_acceptance.py',
     'tests/test_tenant_api.py', 'requirements.txt', 'requirements-dev.txt',

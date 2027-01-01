@@ -1,0 +1,204 @@
+# Standalone loopback-only Kiri synthetic pilot; never combine with compose.yaml.
+name: beadit-kiri-tls
+services:
+  edge:
+    image: caddy:2.11.7-alpine
+    environment:
+      PILOT_PUBLIC_HOST: ${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}
+    ports:
+      - "127.0.0.1:443:443/tcp"
+    volumes:
+      - ./infra/kiri-tls/Caddyfile:/etc/caddy/Caddyfile:ro
+      - public-tls:/certs:ro
+      - edge-data:/data
+      - edge-config:/config
+    networks:
+      internet: {}
+      frontend-edge: {}
+      identity-edge:
+        ipv4_address: 172.30.90.2
+    depends_on:
+      frontend:
+        condition: service_started
+      identity:
+        condition: service_started
+    restart: unless-stopped
+
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: beadit
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate hosted DB credentials}
+    volumes:
+      - app-db:/var/lib/postgresql/data
+    networks: [app-data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d beadit"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  bootstrap:
+    build:
+      context: .
+      dockerfile: deployment/api.Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?Generate hosted DB credentials}@db:5432/beadit
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Generate hosted DB credentials}
+    command: ["python", "deployment/bootstrap.py"]
+    networks: [app-data]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  identity-db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${IDENTITY_DB_ADMIN_PASSWORD:?Generate hosted identity DB credentials}
+    volumes:
+      - identity-db:/var/lib/postgresql/data
+    networks: [identity-data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  identity-db-init:
+    image: postgis/postgis:16-3.4
+    entrypoint: ["psql"]
+    command: ["-h", "identity-db", "-U", "postgres", "-d", "keycloak", "-v", "ON_ERROR_STOP=1", "-f", "/init.sql"]
+    environment:
+      PGPASSWORD: ${IDENTITY_DB_ADMIN_PASSWORD:?Generate hosted identity DB credentials}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Generate hosted identity DB credentials}
+    volumes:
+      - ./infra/kiri-tls/identity-db-init.sql:/init.sql:ro
+    networks: [identity-data]
+    depends_on:
+      identity-db:
+        condition: service_healthy
+
+  realm-init:
+    image: python:3.12-slim
+    environment:
+      PILOT_PUBLIC_ORIGIN: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}
+      PILOT_USER1_PASSWORD: ${PILOT_USER1_PASSWORD:?Generate hosted pilot password}
+      PILOT_USER2_PASSWORD: ${PILOT_USER2_PASSWORD:?Generate hosted pilot password}
+    volumes:
+      - ./deployment/realm.py:/realm.py:ro
+      - realm-import:/realm
+    command: ["sh", "-ec", "umask 077; python /realm.py; chown 1000:0 /realm/beadit-realm.json; chmod 600 /realm/beadit-realm.json"]
+    networks: [identity-data]
+
+  identity:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: pilot-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${IDENTITY_ADMIN_PASSWORD:?Generate hosted identity admin password}
+      KC_HOSTNAME: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}
+      KC_HOSTNAME_STRICT: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: 172.30.90.2/32
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-db:5432/keycloak
+      KC_DB_USERNAME: keycloak_app
+      KC_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?Generate hosted identity DB credentials}
+    volumes:
+      - realm-import:/opt/keycloak/data/import:ro
+    networks: [identity-edge, identity-backend, identity-data]
+    depends_on:
+      identity-db-init:
+        condition: service_completed_successfully
+      realm-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: deployment/api.Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://beadit_app:${APP_DB_PASSWORD:?Generate hosted DB credentials}@db:5432/beadit
+      PILOT_FIELD_KEYS: ${PILOT_FIELD_KEYS:?Generate hosted field keys}
+      PILOT_FIELD_KEY_VERSION: ${PILOT_FIELD_KEY_VERSION:?Set hosted field key version}
+      OIDC_ISSUER: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}/realms/beadit
+      OIDC_AUDIENCE: beadit-api
+      OIDC_JWKS_URL: http://identity:8080/realms/beadit/protocol/openid-connect/certs
+      OIDC_ROLES_CLAIM: realm_access.roles
+    networks: [api-backend, identity-backend, app-data]
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      identity:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: deployment/api.Dockerfile
+    command: ["python", "-m", "bead_api.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://beadit_app:${APP_DB_PASSWORD:?Generate hosted DB credentials}@db:5432/beadit
+      PILOT_WORKER_TENANTS: "11111111-1111-4111-8111-111111111111,22222222-2222-4222-8222-222222222222"
+    networks: [app-data]
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: deployment/frontend.Dockerfile
+      args:
+        NEXT_PUBLIC_PILOT_ORIGIN: https://${PILOT_PUBLIC_HOST:?Set reserved DuckDNS FQDN}
+    environment:
+      PILOT_IDENTITY_ORIGIN: http://identity:8080
+      PILOT_API_ORIGIN: http://api:8000
+      PILOT_COOKIE_SECURE: "true"
+    networks: [frontend-edge, api-backend, identity-backend]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  internet: {}
+  frontend-edge:
+    internal: true
+  identity-edge:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.90.0/24
+  identity-backend:
+    internal: true
+  identity-data:
+    internal: true
+  api-backend:
+    internal: true
+  app-data:
+    internal: true
+
+volumes:
+  app-db:
+  identity-db:
+  realm-import:
+  edge-data:
+  edge-config:
+  public-tls:
+    external: true
+    name: beadit-kiri-public-tls

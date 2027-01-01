@@ -69,6 +69,49 @@ jobs:
           node scripts/test-pilot-session.mjs
           node scripts/test-authenticated-session.mjs
 
+      - name: Build and test fixed HTTPS origin (synthetic fixture only)
+        env:
+          NEXT_PUBLIC_PILOT_ORIGIN: https://beadit-pilot-example.duckdns.org
+          FIXTURE_EXPECTED_REDIRECT: https://beadit-pilot-example.duckdns.org/pilot
+          PILOT_COOKIE_SECURE: "false"
+        run: |
+          npm run build
+          node scripts/pilot-session-fixture.mjs &
+          fixture=$!
+          export PILOT_IDENTITY_ORIGIN=http://127.0.0.1:18080
+          export PILOT_API_ORIGIN=http://127.0.0.1:18000
+          ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3000 > /tmp/beadit-trusted-session.log 2>&1 &
+          server=$!
+          trap 'kill "$server" "$fixture" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS -H 'Host: beadit-pilot-example.duckdns.org' http://127.0.0.1:3000/api/pilot-session >/dev/null; then break; fi
+            sleep 1
+          done
+          node scripts/test-trusted-tls-session.mjs
+
+      - name: Validate standalone Kiri TLS deployment configuration
+        run: |
+          python - <<'PYTHON'
+          import base64
+          import json
+          import os
+          import secrets
+          import subprocess
+          env = os.environ.copy()
+          for name in ("POSTGRES_PASSWORD", "APP_DB_PASSWORD", "IDENTITY_DB_ADMIN_PASSWORD",
+                       "IDENTITY_DB_PASSWORD", "IDENTITY_ADMIN_PASSWORD", "PILOT_USER1_PASSWORD",
+                       "PILOT_USER2_PASSWORD"):
+              env[name] = secrets.token_hex(32)
+          env["PILOT_FIELD_KEYS"] = json.dumps({"v1": base64.b64encode(secrets.token_bytes(32)).decode()})
+          env["PILOT_FIELD_KEY_VERSION"] = "v1"
+          env["PILOT_PUBLIC_HOST"] = "beadit-pilot-example.duckdns.org"
+          subprocess.run(["docker", "compose", "-f", "compose.kiri-tls.yaml", "config", "--quiet"],
+                         env=env, check=True)
+          PYTHON
+          docker run --rm --network none -e PILOT_PUBLIC_HOST=beadit-pilot-example.duckdns.org \
+            -v "$PWD/infra/kiri-tls/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2.11.7-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip

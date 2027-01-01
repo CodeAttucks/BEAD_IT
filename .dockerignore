@@ -34,3 +34,17 @@ checkpoints
 uploads
 evidence/private
 reports/confidential
+
+# Do not include pilot TLS, evidence, rotation backups or archived secrets.
+.local
+**/.local
+**/*.dump
+**/*.pgdump
+**/*.sql.gz
+**/*.p12
+**/*.jks
+**/*.keystore
+**/BEAD_IT-Secure-Backups
+**/BEAD_IT-Backup-*
+**/compose.yaml.backup*
+**/compose.yml.backup*
