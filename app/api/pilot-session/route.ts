@@ -11,7 +11,23 @@ const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"
 function clear(req:NextRequest){const id=req.cookies.get(cookie)?.value;if(id)sessions.delete(id);}
 function expire(res:NextResponse){res.cookies.set(cookie,"",{httpOnly:true,sameSite:"strict",path:"/",maxAge:0,secure:secureCookie()});return res;}
 function session(req:NextRequest){const id=req.cookies.get(cookie)?.value;const item=id?sessions.get(id):undefined;if(!item||item.expires<=Date.now()){if(id)sessions.delete(id);return null;}try{const d=createDecipheriv("aes-256-gcm",key,item.iv);d.setAuthTag(item.tag);return Buffer.concat([d.update(item.data),d.final()]).toString("utf8");}catch{if(id)sessions.delete(id);return null;}}
-export async function GET(req:NextRequest){if(req.headers.get("host")!=="localhost:3000")return reply({detail:"Invalid host"},403);return reply({authenticated:Boolean(session(req))});}
+// Display-only claims from the access token received directly from the configured
+// identity provider. The API independently verifies JWTs and enforces authorization.
+function identityClaims(token:string){
+ try{
+  const parts=token.split(".");if(parts.length!==3)return null;
+  const c=JSON.parse(Buffer.from(parts[1],"base64url").toString("utf8"));
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if(typeof c.sub!=="string"||typeof c.tenant_id!=="string"||!uuid.test(c.tenant_id))return null;
+  return {subject:c.sub.slice(0,200),username:typeof c.preferred_username==="string"?c.preferred_username.slice(0,200):null,tenant_id:c.tenant_id,roles:Array.isArray(c.realm_access?.roles)?c.realm_access.roles.filter((r:unknown)=>typeof r==="string").slice(0,50).map((r:string)=>r.slice(0,100)):[]};
+ }catch{return null;}
+}
+export async function GET(req:NextRequest){
+ if(req.headers.get("host")!=="localhost:3000")return reply({detail:"Invalid host"},403);
+ const token=session(req);if(!token)return expire(reply({authenticated:false}));
+ const id=req.cookies.get(cookie)?.value;const item=id?sessions.get(id):undefined;
+ return reply({authenticated:true,identity:identityClaims(token),expires_at:item?new Date(item.expires).toISOString():null});
+}
 export async function POST(req:NextRequest){
  if(req.headers.get("origin")!==origin||req.headers.get("host")!=="localhost:3000"||!req.headers.get("content-type")?.startsWith("application/json"))return reply({detail:"Invalid request origin"},403);
  try{
