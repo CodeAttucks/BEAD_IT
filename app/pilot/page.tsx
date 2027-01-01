@@ -4,7 +4,7 @@ import "./pilot.css";
 import CRMTransition from "./crm-transition";
 import ApprovalPanel from "./approval";
 import FinancialPanel from "./financial";
-import {beginLogin,finishLogin} from "./oidc";
+import {beginLogin,finishLogin,endLogin} from "./oidc";
 type Feature={id:string;properties:{label:string;kind:string};geometry:{type:string;coordinates:number[]|number[][]}};
 type SessionIdentity={subject:string;username:string|null;tenant_id:string;roles:string[]};
 export default function Pilot(){
@@ -53,11 +53,24 @@ export default function Pilot(){
    return data;
   }catch{if(requestScope===scope.current){setResult("Request failed. Check sign-in, project and local API.");setNotice("Request failed. Check sign-in, project and local API.");}}
  }
+ async function logout(switchAccount:boolean){
+  loggingOut.current=true;sessionGeneration.current++;scope.current++;identityKey.current=null;
+  setIdentity(null);setExpires(null);setToken(false);setFeatures([]);setTasks(null);setCrm(null);setScore(null);setTask("");setProject("");setResult("");setNotice("");
+  try{
+   const r=await fetch("/api/pilot-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"}),cache:"no-store"});
+   if(!r.ok||(await r.json()).authenticated!==false)throw Error("Local logout failed");
+   // Both actions terminate the provider session. After returning, Sign in
+   // always requests fresh credentials, including for account switching.
+   if(switchAccount)setNotice("After confirming logout, sign in with the other account.");
+   endLogin();
+  }catch{setNotice("Logout not confirmed. Retry sign out before switching accounts.");}
+  finally{sessionGeneration.current++;}
+ }
  const coords=features.flatMap(f=>f.geometry.type==="Point"?[f.geometry.coordinates as number[]]:f.geometry.coordinates as number[][]);
  const minX=coords.length?Math.min(...coords.map(p=>p[0])):-180,maxX=coords.length?Math.max(...coords.map(p=>p[0])):180,minY=coords.length?Math.min(...coords.map(p=>p[1])):-90,maxY=coords.length?Math.max(...coords.map(p=>p[1])):90;
  const xy=(p:number[])=>[360+(p[0]-(minX+maxX)/2)*640/Math.max(maxX-minX,1),180-(p[1]-(minY+maxY)/2)*280/Math.max(maxY-minY,1)];
  return <main className="pilot-shell"><header className="pilot-hero"><small>BEAD_IT™ / INVESTOR PILOT</small><h1>Executive Command Center</h1><p>Broadband infrastructure · Advisory automation · Commercial intelligence</p><small>Synthetic data only • Human-supervised decisions</small></header><nav className="pilot-nav" aria-label="Dashboard sections"><a href="#infrastructure">Infrastructure</a><a href="#agents">AI program office</a><a href="#commercial">Commercial intelligence</a><a href="#approval">Human approval</a><a href="#financial">Financial intelligence</a><a href="#evidence">Evidence</a></nav>
- <button onClick={()=>beginLogin().catch(()=>setResult("Unable to start sign-in."))}>Sign in with BEAD_IT</button> <button onClick={async()=>{loggingOut.current=true;sessionGeneration.current++;scope.current++;setIdentity(null);setExpires(null);setToken(false);setFeatures([]);setTasks(null);setCrm(null);setScore(null);setTask("");setProject("");setResult("");try{const r=await fetch("/api/pilot-session",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"logout"})});if(!r.ok)throw Error();}catch{setResult("Server logout not confirmed. Retry logout.");}finally{sessionGeneration.current++;}}}>Sign out of pilot</button> <span role="status">{token?"Signed in":"Not signed in"}</span><br/>
+ <button disabled={token} onClick={()=>beginLogin().catch(()=>setResult("Unable to start sign-in."))}>Sign in with BEAD_IT</button> <button onClick={()=>void logout(false)}>Sign out of pilot</button> <button disabled={!token} onClick={()=>void logout(true)}>Switch account</button> <span role="status">{token?"Signed in":"Not signed in"}</span><br/>
  <section aria-label="Session identity" style={{border:"1px solid #d5e1e5",borderRadius:8,padding:12,margin:"12px 0"}}><h2>Session identity</h2>{token?identity?<><p><strong>{identity.username??identity.subject}</strong> · {identity.roles.join(", ")||"No realm roles reported"}</p><p>Tenant: <code>{identity.tenant_id}</code></p><p>Session expires: {expires?new Date(expires).toLocaleString():"Unavailable"}</p><small>Identity provider claims for display; API authorization is enforced separately.</small></>:<p>Identity claims unavailable. Do not use this session for tenant acceptance testing.</p>:<p>Not signed in</p>}</section>
  <label>Project UUID <input value={project} onChange={e=>{scope.current++;setProject(e.target.value);setFeatures([]);setTasks(null);setCrm(null);setScore(null);setTask("");setResult("");}}/></label>
  {notice&&<p role="alert">{notice}</p>}<div className="pilot-kpis">{[["Spatial assets",features.length?String(features.length):"—"],["Completed tasks",tasks?String(tasks.filter(t=>t.completed).length)+"/"+tasks.length:"—"],["Commercial records",crm?String(crm.length):"—"],["Target score",score===null?"—":score+"/100"]].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div><section id="infrastructure"><h2>Spatial infrastructure</h2><p>{features.length} loaded assets · {new Set(features.filter(f=>f.geometry.type==="Point").map(f=>JSON.stringify(f.geometry.coordinates))).size} distinct point locations. Coincident assets may overlap.</p><button onClick={()=>call("/spatial-assets",{label:"Synthetic tower",kind:"tower",coordinates:[[-120,47]]})}>Add synthetic tower</button> <button onClick={()=>call("/spatial-assets")}>Load map</button>
