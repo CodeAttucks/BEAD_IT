@@ -14,7 +14,15 @@ async function login(code="valid"){
 }
 assert.equal((await post({action:"login",code:"bad",verifier:"a".repeat(43)})).status,401);
 const cookie=await login();
-assert.deepEqual(await (await fetch(url,{headers:{Cookie:cookie}})).json(),{authenticated:true});
+const sessionResponse=await fetch(url,{headers:{Cookie:cookie}});
+assert.equal(sessionResponse.status,200);
+const session=await sessionResponse.json();
+assert.deepEqual(Object.keys(session).sort(),["authenticated","expires_at","identity"]);
+assert.equal(session.authenticated,true);
+assert.equal(session.identity,null);
+assert.equal(typeof session.expires_at,"string");
+assert.ok(Number.isFinite(Date.parse(session.expires_at)));
+assert.ok(Date.parse(session.expires_at)>Date.now());
 const result=await post({action:"api",path:project+"/tasks"},cookie);
 assert.equal(result.status,200);assert.deepEqual(await result.json(),[{id:"synthetic-task"}]);
 assert.equal((await post({action:"api",path:"/admin"},cookie)).status,400);
