@@ -62,6 +62,16 @@ class TrustedTLSContract(unittest.TestCase):
         self.assertIn("public-tls:/certs:ro", compose)
         self.assertNotIn("beadit-kiri-acme", compose)
 
+    def test_database_health_checks_require_tcp(self):
+        # Fresh PostGIS containers can accept socket connections before TCP.
+        compose = self.source("compose.kiri-tls.yaml")
+        for service, database in (("db", "beadit"), ("identity-db", "keycloak")):
+            with self.subTest(service=service):
+                # Limit each assertion to its own service definition.
+                block = compose.split(f"\n  {service}:\n", 1)[1].split("\n\n", 1)[0]
+                self.assertIn(f'test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "{database}"]', block)
+                self.assertNotIn("pg_isready -U", block)
+
     def test_proxy_limits_identity_and_frontend_paths(self):
         proxy = self.source("infra/kiri-tls/Caddyfile")
         self.assertIn("auto_https off", proxy)

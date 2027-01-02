@@ -97,6 +97,8 @@ jobs:
           import os
           import secrets
           import subprocess
+          import tempfile
+          from pathlib import Path
           env = os.environ.copy()
           for name in ("POSTGRES_PASSWORD", "APP_DB_PASSWORD", "IDENTITY_DB_ADMIN_PASSWORD",
                        "IDENTITY_DB_PASSWORD", "IDENTITY_ADMIN_PASSWORD", "PILOT_USER1_PASSWORD",
@@ -105,8 +107,33 @@ jobs:
           env["PILOT_FIELD_KEYS"] = json.dumps({"v1": base64.b64encode(secrets.token_bytes(32)).decode()})
           env["PILOT_FIELD_KEY_VERSION"] = "v1"
           env["PILOT_PUBLIC_HOST"] = "beadit-pilot-example.duckdns.org"
-          subprocess.run(["docker", "compose", "-f", "compose.kiri-tls.yaml", "config", "--quiet"],
-                         env=env, check=True)
+          compose = ["docker", "compose", "-f", "compose.kiri-tls.yaml"]
+          subprocess.run(compose + ["config", "--quiet"], env=env, check=True)
+          # Cold-start only the two databases and Keycloak database init from
+          # the resolved configuration. Use a fresh CI-only project, with no
+          # published ports, external TLS volume, or live pilot data.
+          resolved = json.loads(subprocess.check_output(
+              compose + ["config", "--format", "json"], env=env, text=True))
+          subset = {
+              "services": {name: resolved["services"][name]
+                           for name in ("db", "identity-db", "identity-db-init")},
+              "networks": {name: {"internal": True} for name in ("app-data", "identity-data")},
+              "volumes": {name: {} for name in ("app-db", "identity-db")},
+          }
+          with tempfile.TemporaryDirectory(prefix="beadit-readiness-ci-") as directory:
+              path = Path(directory) / "compose.json"
+              path.write_text(json.dumps(subset), encoding="utf-8")
+              project = "beadit-readiness-ci-" + secrets.token_hex(6)
+              cold = ["docker", "compose", "-p", project, "-f", str(path)]
+              try:
+                  subprocess.run(cold + ["up", "-d", "--wait", "--wait-timeout", "120",
+                                         "db", "identity-db"], env=env, check=True, timeout=180)
+                  subprocess.run(cold + ["run", "--rm", "--no-deps", "identity-db-init"],
+                                 env=env, check=True, timeout=60)
+                  print("PASS: cold database TCP readiness and Keycloak database initialization")
+              finally:
+                  subprocess.run(cold + ["down", "--volumes", "--remove-orphans"],
+                                 env=env, check=True, timeout=60)
           PYTHON
           docker run --rm --network none -e PILOT_PUBLIC_HOST=beadit-pilot-example.duckdns.org \
             -v "$PWD/infra/kiri-tls/Caddyfile:/etc/caddy/Caddyfile:ro" \
