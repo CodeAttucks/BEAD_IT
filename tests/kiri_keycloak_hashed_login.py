@@ -101,7 +101,21 @@ def authorization(origin, username, credential, expected_tenant=None):
         elif expected_tenant is None and response.code in (400, 401):
             pass
         else:
-            raise ValidationError("Login request failed") from None
+            # Only preselected error indicators and the numeric status are safe.
+            # Never log the login page, form action, cookies or response body.
+            page = response.read(512 * 1024).decode("utf-8", errors="replace").lower()
+            markers = {
+                "cookie not found": "missing session cookie",
+                "cookies are disabled": "cookies disabled",
+                "invalid username or password": "invalid credentials",
+                "invalid code": "invalid code",
+                "session not active": "inactive session",
+                "page has expired": "expired page",
+                "https required": "HTTPS required",
+                "unexpected error": "server error",
+            }
+            category = next((label for phrase, label in markers.items() if phrase in page), "unclassified")
+            raise ValidationError(f"Login request failed (HTTP {response.code}; {category})") from None
     if expected_tenant is None:
         if code is not None:
             raise ValidationError("Wrong credential accepted")
@@ -173,6 +187,18 @@ def main():
             for index, tenant in enumerate(TENANTS):
                 authorization(origin, f"pilot-{index + 1}", generated[index], tenant)
             print("PASS: both hashed credentials authenticated via authorization code + PKCE")
+        except Exception:
+            if created:
+                # Extract only fixed event/error categories from the disposable
+                # synthetic server's logs; no raw messages, paths or values.
+                logs = subprocess.run(["docker", "logs", name], stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, check=False, timeout=20).stdout
+                for marker in (b"LOGIN_ERROR", b"invalid_user_credentials", b"cookie_not_found",
+                               b"invalid_code", b"NullPointerException", b"IllegalArgumentException",
+                               b"InvalidKeySpecException", b"OutOfMemoryError", b"ModelException"):
+                    if marker in logs:
+                        print("Keycloak diagnostic category: " + marker.decode("ascii"))
+            raise
         finally:
             if created:
                 subprocess.run(["docker", "rm", "-f", name], check=True,
