@@ -1,3 +1,4 @@
+import secrets
 import tarfile
 import tempfile
 import unittest
@@ -5,7 +6,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from deployment.kiri_dr_archive import encrypt, decrypt, pack, unpack, VOLUMES, validate_members
 
-PASSWORD = "synthetic-test-only-" + "A" * 32
+PASSWORD = secrets.token_hex(32)
 
 
 class ArchiveTests(unittest.TestCase):

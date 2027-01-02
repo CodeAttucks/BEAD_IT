@@ -67,6 +67,30 @@ delete source volumes or run prune. Copy only the sanitized PASS/FAIL lines
 or resulting recovery-evidence.json to the release evidence system (not the
 archive, environment file, passphrase, signing material, raw logs or paths).
 
+## Resume an interrupted recovery from an existing encrypted archive
+
+If the backup was saved and the HTTPS source was restarted but a disposable
+restore failed, preserve the archive. Do not repeat the downtime or reuse any
+previous disposable resources. After reviewing and merging the updated
+wrapper, locate the original 12-character run ID in the restricted backup
+directory name `kiri-<run-id>`. From the updated clean worktree, run (replace
+the illustrative ID with the actual original ID):
+
+```powershell
+.\scripts\backup-restore-kiri-tls.ps1 -ResumeRunId '0123456789ab'
+```
+
+Enter the **existing** passphrase for that archive; no new passphrase or
+maintenance approval is requested. Resume verifies the running source HTTPS,
+uses fresh random restore resources, authenticates the retained encrypted
+archive, loads its original database digests and exact image IDs, and compares
+restored data to those archived baselines. No current source data replaces the
+baseline and no source services stop. Retain the original archive and previous
+logs privately. Resume emits a separately named sanitized
+`recovery-evidence-<new-run-id>.json`; maintenance duration remains null because
+the resumed run did not measure the original outage. Restore-validation duration
+is measured normally. Do not claim offline copy verification until completed.
+
 ## If the source restart needs manual assistance
 
 The wrapper attempts source restart in finally if maintenance was interrupted.
@@ -105,3 +129,4 @@ certificate renewal is not automated by this procedure.
 Retain evidence in the release gate, and require explicit approval before
 public deployment. If credentials/keys have been compromised, backups alone
 do not remediate their exposure.
+
