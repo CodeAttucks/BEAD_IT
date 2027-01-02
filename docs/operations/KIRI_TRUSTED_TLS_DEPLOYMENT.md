@@ -163,7 +163,14 @@ docker --context kiri compose -f compose.kiri-tls.yaml -p beadit-kiri-tls --env-
 ```
 
 First startup may take several minutes. Verify both database services,
-bootstrap, realm import, identity, API, worker and frontend. The import volume
+bootstrap, realm import, identity, API, worker and frontend. Database health
+checks require TCP on 127.0.0.1:5432: a fresh PostGIS image may temporarily
+accept only local socket connections while creating its database. If
+`identity-db-init` exits with connection refused, inspect a sanitized error
+category and verify TCP readiness and authenticated connectivity on the
+isolated project network before retrying `up -d`. Do not reset credentials,
+change authentication or delete volumes. If TCP/authentication still fails,
+stop and diagnose before retrying. The import volume
 contains a restricted initial realm file with passwords; protect it. Imported
 realm credentials are persistent; changing env values alone does not rotate
 them. Retrieve the two generated pilot passwords privately on the owner
