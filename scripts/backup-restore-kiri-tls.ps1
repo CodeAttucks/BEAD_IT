@@ -1,9 +1,16 @@
 # Owner-authorized cold backup + isolated recovery drill. Windows PowerShell 5.1.
-[CmdletBinding()]
-param([Parameter(Mandatory=$true)][switch]$ApprovedMaintenance)
+[CmdletBinding(DefaultParameterSetName='Backup')]
+param(
+    [Parameter(Mandatory=$true,ParameterSetName='Backup')][switch]$ApprovedMaintenance,
+    [Parameter(Mandatory=$true,ParameterSetName='Resume')]
+    [ValidatePattern('^[0-9a-f]{12}$')][string]$ResumeRunId
+)
 
 $ErrorActionPreference = 'Stop'
-if (-not $ApprovedMaintenance) { throw 'Approve the brief isolated HTTPS maintenance window first.' }
+$resuming = $PSCmdlet.ParameterSetName -eq 'Resume'
+if (-not $resuming -and -not $ApprovedMaintenance) { throw 'Approve the brief isolated HTTPS maintenance window first.' }
+$maintenanceSeconds = $null
+$archiveWorktreeCommit = $null
 $project = 'beadit-kiri-tls'
 $root = Split-Path -Parent $PSScriptRoot
 $envFile = Join-Path $env:LOCALAPPDATA 'BEAD_IT\kiri-trusted-tls\.env.kiri-tls'
@@ -41,6 +48,15 @@ function Invoke-KiriDocker([string[]]$a) {
     if ($LASTEXITCODE -ne 0) { throw 'Docker operation failed. Stop and review; do not paste sensitive logs.' }
     return $result
 }
+# Native stderr may be terminating in Windows PowerShell 5.1. Suppress
+# expected probe/cleanup errors only here, and always inspect the exit code.
+function Invoke-KiriDockerAttempt([string[]]$a) {
+    $ErrorActionPreference = 'Continue'
+    $PSNativeCommandUseErrorActionPreference = $false
+    $output = @(& docker --context kiri @a 2>$null)
+    $code = $LASTEXITCODE
+    return [pscustomobject]@{ ExitCode = $code; Output = $output }
+}
 function SourceName([string]$service) { "$project-$service-1" }
 function Inspect([string]$name,[string]$format) { Invoke-KiriDocker @('inspect','--format',$format,$name) }
 function Wait-Healthy([string]$name) {
@@ -54,8 +70,8 @@ function Wait-Healthy([string]$name) {
 function Wait-Database([string]$name,[string]$database) {
     $until = [DateTime]::UtcNow.AddMinutes(3)
     do {
-        & docker --context kiri exec $name pg_isready -h 127.0.0.1 -U postgres -d $database 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { return }
+        $attempt = Invoke-KiriDockerAttempt @('exec',$name,'pg_isready','-h','127.0.0.1','-U','postgres','-d',$database)
+        if ($attempt.ExitCode -eq 0) { return }
         Start-Sleep -Seconds 2
     } while ([DateTime]::UtcNow -lt $until)
     throw 'Restore database did not become ready.'
@@ -144,6 +160,22 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Trusted JWKS baseline failed.' }
     $jwks = ($jwksText -join '') | ConvertFrom-Json
     if (@($jwks.keys).Count -lt 1) { throw 'Missing original signing key baseline.' }
+    if ($resuming) {
+        # The old run ID locates only the archive, not Docker resources.
+        # All disposable names continue to use a fresh random runId.
+        $folder = Join-Path $env:LOCALAPPDATA "BEAD_IT\BEAD_IT-Secure-Backups\kiri-$ResumeRunId"
+        $artifact = Join-Path $folder 'kiri-recovery.enc'
+        if (-not (Test-Path -LiteralPath $artifact -PathType Leaf) -or (Get-Item -LiteralPath $artifact).Length -lt 100) {
+            throw 'Retained encrypted archive missing or incomplete; do not overwrite it.'
+        }
+        $sha = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
+        $first = Read-Host 'Enter the EXISTING recovery passphrase for this archive' -AsSecureString
+        $password = SecureText $first
+        if ($password -cnotmatch '^[!-~]{32,128}$') { throw 'Invalid recovery passphrase format.' }
+        $backupComplete = $true
+        Write-Host "PASS: retained encrypted archive found; SHA256 $sha"
+        Write-Host 'Resume mode: no source shutdown or new backup.'
+    } else {
     $first = Read-Host 'Enter a NEW 32-128 character printable ASCII recovery passphrase from your password manager' -AsSecureString
     $second = Read-Host 'Confirm recovery passphrase (keep it separately from the backup)' -AsSecureString
     $password = SecureText $first
@@ -197,6 +229,8 @@ try {
     Write-Host "PASS: encrypted archive stored locally; SHA256 $sha"
     Start-Source
     $maintenance = $false
+    }
+    # Reverify live source HTTPS in both modes.
     $deadline = [DateTime]::UtcNow.AddMinutes(3)
     do {
         $status = & curl.exe --noproxy '*' --resolve $mapping --silent --output NUL --write-out '%{http_code}' "$origin/realms/beadit/.well-known/openid-configuration"
@@ -212,16 +246,26 @@ try {
         $code = & curl.exe --noproxy '*' --resolve $mapping --silent --output NUL --write-out '%{http_code}' "$origin$($httpCheck.Path)"
         if ($LASTEXITCODE -ne 0 -or $code -ne $httpCheck.Status) { throw 'Source HTTPS endpoint regression after maintenance.' }
     }
-    $downtime.Stop()
-    Write-Host "PASS: source trusted HTTPS restored; maintenance seconds: $([Math]::Round($downtime.Elapsed.TotalSeconds))"
+    if ($resuming) {
+        Write-Host 'PASS: running source trusted HTTPS reverified; no additional downtime'
+    } else {
+        $downtime.Stop()
+        $maintenanceSeconds = [Math]::Round($downtime.Elapsed.TotalSeconds)
+        $archiveWorktreeCommit = $commit
+        Write-Host "PASS: source trusted HTTPS restored; maintenance seconds: $maintenanceSeconds"
+    }
 
     # Start recovery timer at the actual restore from the encrypted host artifact.
     $timer = [Diagnostics.Stopwatch]::StartNew()
+    # Successful enumeration avoids treating normal absence as a native error.
+    $existingVolumes = @(Invoke-KiriDocker @('volume','ls','--format','{{.Name}}'))
     foreach ($key in @($source.Keys) + @('secrets')) {
         $volume = "$prefix-$key"
-        & docker --context kiri volume inspect $volume --format '{{.Name}}' 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) { throw 'Unexpected pre-existing recovery volume.' }
-        Invoke-KiriDocker @('volume','create','--label',"beadit.kiri.dr=$runId",$volume) | Out-Null
+        if ($existingVolumes -ccontains $volume) { throw 'Unexpected pre-existing recovery volume.' }
+        $created = Invoke-KiriDocker @('volume','create','--label',"beadit.kiri.dr=$runId",$volume)
+        if ($created -cne $volume) { throw 'Unexpected recovery volume creation result.' }
+        $volumeLabels = (Invoke-KiriDocker @('volume','inspect','--format','{{json .Labels}}',$volume)) | ConvertFrom-Json
+        if ($volumeLabels.'beadit.kiri.dr' -cne $runId) { throw 'Unexpected recovery volume ownership label.' }
         $volumes.Add($volume)
         $restored[$key] = $volume
     }
@@ -236,6 +280,27 @@ try {
     $wire | & docker --context kiri start -ai $restoreName
     if ($LASTEXITCODE -ne 0 -or (Inspect $restoreName '{{.State.ExitCode}}') -ne '0') { throw 'Archive restore failed.' }
     Remove-Variable wire -ErrorAction SilentlyContinue
+    if ($resuming) {
+        # Use the authenticated archived baseline rather than current live data.
+        $metadataMount = AddMount $restored.secrets '/recovery/secrets' $true
+        $metadataArgs = @('run','--rm','--pull','never','--network','none','--user','0:0') +
+            $metadataMount + @('--entrypoint','python',$certImage,'-u','-c',(Runner $verifyHelper),'metadata')
+        $archiveMetadata = ((Invoke-KiriDocker $metadataArgs) -join '') | ConvertFrom-Json
+        $archiveWorktreeCommit = $archiveMetadata.worktree_commit
+        $point = $archiveMetadata.recovery_point_utc
+        $appDigest = $archiveMetadata.app_digest
+        $identityDigest = $archiveMetadata.identity_digest
+        $images = @{}
+        foreach ($service in $names) {
+            $id = $archiveMetadata.images.$service
+            if ($id -cnotmatch '^sha256:[0-9a-f]{64}$') { throw 'Invalid archived image identity.' }
+            if ((Invoke-KiriDocker @('image','inspect','--format','{{.Id}}',$id)) -cne $id) {
+                throw 'An exact archived image is unavailable; do not pull a replacement.'
+            }
+            $images[$service] = $id
+        }
+        Write-Host 'PASS: authenticated archive baseline and exact existing images verified'
+    }
     $appRestore = "$prefix-app"
     $idRestore = "$prefix-identity-db"
     foreach ($db in @(@{Name=$appRestore;Key='app-db';Image=$images.db;Database='beadit'},
@@ -273,8 +338,8 @@ try {
     do {
         $cmd = @('run','--rm','--pull','never','--network',"container:$idRestore",'--user','0:0') +
             $secretMount + @('--entrypoint','python',$images.api,'-u','-c',(Runner $verifyHelper),'jwks')
-        $out = & docker --context kiri @cmd 2>$null
-        if ($LASTEXITCODE -eq 0) { $out | Write-Host; $jwksVerified = $true; break }
+        $attempt = Invoke-KiriDockerAttempt $cmd
+        if ($attempt.ExitCode -eq 0) { $attempt.Output | Write-Host; $jwksVerified = $true; break }
         Start-Sleep -Seconds 5
     } while ([DateTime]::UtcNow -lt $until)
     if (-not $jwksVerified) { throw 'Restored Keycloak signing JWKS verification failed.' }
@@ -293,12 +358,12 @@ finally {
     }
     # Remove only the randomized, explicitly created disposable resources.
     for ($i=$containers.Count-1; $i -ge 0; $i--) {
-        & docker --context kiri rm -f $containers[$i] 2>$null | Out-Null
-        if ($LASTEXITCODE -ne 0) { $cleanupOk = $false }
+        $attempt = Invoke-KiriDockerAttempt @('rm','-f',$containers[$i])
+        if ($attempt.ExitCode -ne 0) { $cleanupOk = $false }
     }
     foreach ($volume in $volumes) {
-        & docker --context kiri volume rm $volume 2>$null | Out-Null
-        if ($LASTEXITCODE -ne 0) { $cleanupOk = $false }
+        $attempt = Invoke-KiriDockerAttempt @('volume','rm',$volume)
+        if ($attempt.ExitCode -ne 0) { $cleanupOk = $false }
     }
     if ($first) { $first.Dispose() }
     if ($second) { $second.Dispose() }
@@ -307,9 +372,10 @@ finally {
     else { Write-Warning "Review disposable cleanup for prefix $prefix; do not prune or remove source volumes." }
     if ($backupComplete -and $recoveryComplete -and $cleanupOk) {
         $evidence = [ordered]@{
-            result='PASS'; scope='isolated-synthetic-kiri-recovery'; worktree_commit=$commit
+            result='PASS'; scope='isolated-synthetic-kiri-recovery'; worktree_commit=$archiveWorktreeCommit
+            validation_worktree_commit=$commit; resumed_existing_archive=$resuming
             recovery_point_utc=$point; archive_sha256=$sha
-            source_maintenance_seconds=[Math]::Round($downtime.Elapsed.TotalSeconds)
+            source_maintenance_seconds=$maintenanceSeconds
             restore_validation_seconds=[Math]::Round($timer.Elapsed.TotalSeconds)
             app_table_digests_matched=$appTables.Count; identity_table_digests_matched=$identityTables.Count
             forced_rls_and_two_tenant_isolation=$true; field_recovery_and_negative_checks=$true
@@ -317,7 +383,8 @@ finally {
             disposable_cleanup=$true; trusted_source_https=$true
             offline_copy_verified=$false
         }
-        $evidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $folder 'recovery-evidence.json') -Encoding UTF8
+        $evidenceName = if ($resuming) { "recovery-evidence-$runId.json" } else { 'recovery-evidence.json' }
+        $evidence | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $folder $evidenceName) -Encoding UTF8
         Write-Host 'KIRI HTTPS BACKUP AND ISOLATED RECOVERY VALIDATION PASSED' -ForegroundColor Green
         $evidence | ConvertTo-Json
     }
