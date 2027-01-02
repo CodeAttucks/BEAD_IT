@@ -33,7 +33,17 @@ assert.match(setCookie,/; Secure/i);assert.match(setCookie,/HttpOnly/i);assert.m
 const cookie=setCookie.split(";")[0];
 assert.equal((await request(null,{method:"GET",cookie})).data.authenticated,true);
 assert.equal((await request({action:"api",path:"/admin"}, {cookie})).status,400);
+assert.equal((await request({action:"create-project",name:"No cookie"})).status,401);
+assert.equal((await request({action:"create-project",name:"Other origin"},{cookie,requestOrigin:"https://attacker.invalid"})).status,403);
+assert.equal((await request({action:"create-project",name:"Other host"},{cookie,requestHost:"attacker.invalid"})).status,403);
+assert.equal((await request({action:"create-project",name:"Injected tenant",tenant_id:"other"},{cookie})).status,400);
+assert.equal((await request({action:"api",path:"/projects",payload:{name:"Generic write"}},{cookie})).status,400);
+const created=await request({action:"create-project",name:"Synthetic HTTPS project"},{cookie});
+assert.equal(created.status,201);assert.equal(created.data.name,"Synthetic HTTPS project");
+const listed=await request({action:"api",path:"/projects"},{cookie});
+assert.equal(listed.status,200);assert.ok(listed.data.some(p=>p.id===created.data.id));
 const logout=await request({action:"logout"},{cookie});
 assert.equal(logout.status,200);assert.match(logout.headers["set-cookie"][0],/; Secure/i);
 assert.equal((await request({action:"api",path:"/projects"},{cookie})).status,401);
+assert.equal((await request({action:"create-project",name:"After logout"},{cookie})).status,401);
 console.log("Trusted HTTPS origin/session fixture regression passed");
