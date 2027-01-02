@@ -2,6 +2,7 @@
 
 Run via scripts/provision-kiri-approver.ps1. No secrets in arguments or logs.
 """
+import copy
 import json
 import re
 import sys
@@ -96,7 +97,7 @@ class Admin:
 
 
 def exact_users(api, username):
-    path = REALM + "/users?" + urllib.parse.urlencode({"username": username, "exact": "true"})
+    path = REALM + "/users?" + urllib.parse.urlencode({"username": username, "exact": "true", "briefRepresentation": "false"})
     users = api.get(path)
     require(isinstance(users, list) and all(u.get("username") == username for u in users),
             "Exact user lookup did not match")
@@ -109,15 +110,102 @@ def verify_tenant(user, tenant):
             "Unexpected user tenant or actor attributes")
 
 
-def provision(api, password):
+PROFILE = REALM + "/users/profile"
+REQUIRED_ATTRIBUTES = {
+    "tenant_id": {"name": "tenant_id", "displayName": "Tenant ID", "multivalued": False,
+                  "permissions": {"view": ["admin"], "edit": ["admin"]},
+                  "validations": {"options": {"options": [TENANT1, TENANT2]}}},
+    "actor_type": {"name": "actor_type", "displayName": "Actor type", "multivalued": False,
+                   "permissions": {"view": ["admin"], "edit": ["admin"]},
+                   "validations": {"options": {"options": ["human"]}}},
+}
+
+
+def check_realm(api):
     realm = api.get(REALM)
     require(realm.get("realm") == "beadit" and realm.get("registrationAllowed") is False,
             "Unexpected realm configuration")
+
+
+def pilot_users(api, tolerate_missing=False):
     for name, tenant in (("pilot-1", TENANT1), ("pilot-2", TENANT2)):
         users = exact_users(api, name)
-        require(len(users) == 1 and users[0].get("enabled") is True,
-                "Expected existing synthetic pilot account not found")
-        verify_tenant(users[0], tenant)
+        require(len(users) == 1, "Expected existing synthetic pilot account not found")
+        user_id = str(uuid.UUID(users[0]["id"]))
+        user = api.get(REALM + "/users/" + user_id)
+        require(user.get("id") == user_id and user.get("username") == name
+                and user.get("enabled") is True, "Unexpected existing user identity or state")
+        attrs = user.get("attributes") or {}
+        if tolerate_missing:
+            # Missing API attributes may be filtered by the user profile. A
+            # present but incorrect value is never tolerated or rewritten.
+            for key, value in (("tenant_id", [tenant]), ("actor_type", ["human"])):
+                require(key not in attrs or attrs[key] == value,
+                        "Existing user has a conflicting attribute")
+        else:
+            verify_tenant(user, tenant)
+        print(f"PASS: {name} account identity verified; administrative attributes visible: "
+              f"{all(key in attrs for key in REQUIRED_ATTRIBUTES)}", flush=True)
+
+
+def profile_update(profile):
+    require(isinstance(profile, dict) and profile.get("unmanagedAttributePolicy") in (None, "DISABLED"),
+            "Unexpected unmanaged attribute policy; review manually")
+    attrs = profile.get("attributes")
+    require(isinstance(attrs, list) and all(isinstance(a, dict) and isinstance(a.get("name"), str) for a in attrs),
+            "Unexpected user profile schema")
+    names = [a["name"] for a in attrs]
+    require(len(names) == len(set(names)), "Duplicate user profile attribute definitions")
+    result = copy.deepcopy(profile)
+    for key, required in REQUIRED_ATTRIBUTES.items():
+        if key not in names:
+            result["attributes"].append(copy.deepcopy(required))
+            continue
+        old = attrs[names.index(key)]
+        require(old.get("permissions") == required["permissions"]
+                and old.get("multivalued") in (None, False)
+                and old.get("validations", {}).get("options") == required["validations"]["options"],
+                "Existing security attribute definition conflicts; review manually")
+    return result
+
+
+def profile_mode(api, apply):
+    check_realm(api)
+    before = api.get(PROFILE)
+    after = profile_update(before)
+    names = {a["name"] for a in before["attributes"]}
+    for key in REQUIRED_ATTRIBUTES:
+        print(f"Profile attribute {key}: {'managed' if key in names else 'not managed'}")
+    print("Unmanaged attribute policy: DISABLED (explicit or default)")
+    pilot_users(api, tolerate_missing=True)
+    require(not exact_users(api, USERNAME), "Approver already exists; inspect privately before any profile change")
+    if not apply:
+        print("READ-ONLY PROFILE INSPECTION COMPLETED; no changes made")
+        return
+    if before != after:
+        # Refuse a concurrent profile change and preserve every unrelated
+        # setting, existing attribute and group.
+        require(api.get(PROFILE) == before, "User profile changed during inspection")
+        api.change("PUT", PROFILE, 200, after)
+        print("PASS: Targeted managed attributes submitted")
+    verified = api.get(PROFILE)
+    require(profile_update(verified) == verified, "Managed attribute readback failed")
+    old_other = copy.deepcopy(before)
+    new_other = copy.deepcopy(verified)
+    for obj in (old_other, new_other):
+        obj["attributes"] = [a for a in obj["attributes"] if a["name"] not in REQUIRED_ATTRIBUTES]
+        if obj.get("unmanagedAttributePolicy") in (None, "DISABLED"):
+            obj["unmanagedAttributePolicy"] = "DISABLED"
+    require(old_other == new_other, "Unrelated profile settings changed; inspect before proceeding")
+    pilot_users(api)
+    print("PASS: Managed identity attributes and existing tenant values verified; no account created")
+
+
+def provision(api, password):
+    check_realm(api)
+    profile = api.get(PROFILE)
+    require(profile_update(profile) == profile, "Managed security attributes missing; inspect/configure profile first")
+    pilot_users(api)
     require(not exact_users(api, USERNAME), "Approver already exists; no changes performed")
     role = api.get(REALM + "/roles/approver")
     require(role.get("name") == "approver" and isinstance(role.get("id"), str)
@@ -185,12 +273,20 @@ def main():
     try:
         credentials = json.load(sys.stdin)
         admin_password = credentials["admin_password"]
-        password = credentials["approver_password"]
-        require(isinstance(admin_password, str) and len(admin_password) >= 32
-                and isinstance(password, str) and len(password) >= 32
-                and password != admin_password, "Distinct strong credentials required")
+        mode = credentials.get("mode", "provision")
+        require(mode in ("provision", "inspect-profile", "configure-profile"),
+                "Unexpected operation mode")
+        require(isinstance(admin_password, str) and len(admin_password) >= 32,
+                "Administrative credential required")
+        if mode == "provision":
+            password = credentials["approver_password"]
+            require(isinstance(password, str) and len(password) >= 32
+                    and password != admin_password, "Distinct strong credentials required")
         api.login(admin_password)
-        provision(api, password)
+        if mode == "provision":
+            provision(api, password)
+        else:
+            profile_mode(api, apply=mode == "configure-profile")
         code = 0
     except ProvisionError as exc:
         print("STOP:", str(exc))

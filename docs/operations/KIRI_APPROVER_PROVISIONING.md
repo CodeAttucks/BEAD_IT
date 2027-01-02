@@ -19,6 +19,34 @@ chat, terminal command, Git, or a screenshot.
 
 ```powershell
 Set-Location "$HOME\Downloads\BEAD_IT-KIRI-TLS"
+.\scripts\provision-kiri-approver.ps1 -InspectProfile
+```
+
+The read-only inspection reports whether the Keycloak user profile manages the
+two security attributes and whether existing user details expose them. If they
+are missing, first reconcile the stored synthetic attribute values with the
+owner's existing read-only identity database evidence. In the isolated realm,
+owner approval is required for the following targeted schema update:
+
+```powershell
+.\scripts\provision-kiri-approver.ps1 -ConfigureProfile
+```
+
+This adds only absent `tenant_id` and `actor_type` managed definitions (admin-only
+view/edit, single-valued, options restricted to the two synthetic tenants and
+human actor). It retains existing profile attributes, groups and settings;
+unmanaged attributes must remain disabled. Conflicting definitions, an
+unexpected unmanaged-attribute policy, or an existing approver cause a stop.
+It checks for concurrent profile edits, reads the result back and verifies the
+two original synthetic accounts' exact attributes; it does not create or modify
+a user or enable grants. If readback is ambiguous, stop and review the profile
+privately before proceeding. No database updates or realm re-import are used.
+For a fresh deployment, use the same inspection and explicit configuration
+step; the initial realm import does not configure these managed definitions.
+
+Only after successful profile verification, provision the account:
+
+```powershell
 .\scripts\provision-kiri-approver.ps1
 ```
 
