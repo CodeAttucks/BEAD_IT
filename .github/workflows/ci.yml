@@ -144,9 +144,11 @@ jobs:
         run: |
           $tokens = $null
           $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PWD 'scripts/backup-restore-kiri-tls.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) { $errors | Write-Error; exit 1 }
+          foreach ($script in @('scripts/backup-restore-kiri-tls.ps1','scripts/refresh-kiri-realm-import.ps1')) {
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $script), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { $errors | Write-Error; exit 1 }
+          }
 
       - name: Test DuckDNS PowerShell response normalization
         run: pwsh -NoProfile -File scripts/test-kiri-duckdns-response.ps1
@@ -156,6 +158,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install -r requirements-dev.txt
+
+      - name: Validate fresh hashed realm login with Keycloak 26.4.7
+        run: PYTHONPATH=. python tests/kiri_keycloak_hashed_login.py
 
       - name: Prepare database roles
         run: |
