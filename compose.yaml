@@ -31,7 +31,7 @@ services:
     volumes:
       - ./deployment/realm.py:/realm.py:ro
       - pilot-realm:/realm
-    command: ["python", "/realm.py"]
+    command: ["sh", "-ec", "umask 077; python /realm.py; chown 1000:0 /realm/beadit-realm.json; chmod 600 /realm/beadit-realm.json"]
   identity:
     image: quay.io/keycloak/keycloak:26.4.7
     command: ["start", "--import-realm"]
