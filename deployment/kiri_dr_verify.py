@@ -132,6 +132,48 @@ def certificates():
     print("PASS: restored hostname, expiry, certificate/key match, ACME lineage and account state")
 
 
+def validate_metadata(value):
+    """Return only the authenticated snapshot baseline needed by resume mode."""
+    import re
+    from datetime import datetime
+
+    result = {key: value[key] for key in (
+        "worktree_commit", "recovery_point_utc", "images", "app_digest", "identity_digest"
+    )}
+    if not re.fullmatch(r"[0-9a-f]{40}", result["worktree_commit"]):
+        raise ValueError("Invalid archive revision")
+    point = datetime.fromisoformat(result["recovery_point_utc"])
+    if point.tzinfo is None:
+        raise ValueError("Invalid archive recovery point")
+    services = {"edge", "frontend", "api", "worker", "identity", "db", "identity-db"}
+    if set(result["images"]) != services or not all(
+        re.fullmatch(r"sha256:[0-9a-f]{64}", image) for image in result["images"].values()
+    ):
+        raise ValueError("Invalid archived images")
+    identity_tables = {"realm", "user_entity", "user_attribute", "user_role_mapping",
+                       "keycloak_role", "credential", "client", "component", "component_config"}
+    for field, tables in (("app_digest", set(TABLES)), ("identity_digest", identity_tables)):
+        raw = result[field]
+        if not isinstance(raw, str):
+            raise ValueError("Invalid archived digest format")
+        digest = json.loads(raw)
+        if set(digest) != tables:
+            raise ValueError("Invalid archived digest table set")
+        for item in digest.values():
+            if (not isinstance(item, list) or len(item) != 2 or
+                    type(item[0]) is not int or item[0] < 0 or
+                    not re.fullmatch(r"[0-9a-f]{64}", item[1])):
+                raise ValueError("Invalid archived table digest")
+    return result
+
+
+def metadata():
+    value = json.loads((SECRETS / "metadata.json").read_text())
+    # Only counts/hashes, existing image IDs, revision and timestamp are emitted;
+    # the caller captures this output, never prints it into evidence.
+    print(json.dumps(validate_metadata(value), separators=(",", ":")))
+
+
 def jwks():
     metadata = json.loads((SECRETS / "metadata.json").read_text())
     with urllib.request.urlopen("http://127.0.0.1:8080/realms/beadit/protocol/openid-connect/certs", timeout=5) as response:
@@ -145,7 +187,8 @@ def jwks():
 if __name__ == "__main__":
     try:
         {"application": application, "identity": identity,
-         "certificates": certificates, "jwks": jwks}[sys.argv[1]]()
+         "certificates": certificates, "jwks": jwks, "metadata": metadata}[sys.argv[1]]()
     except Exception:
         print("FAIL: isolated recovery verification", file=sys.stderr)
         sys.exit(1)
+
