@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from cryptography.exceptions import InvalidTag
-from deployment.kiri_dr_archive import encrypt, decrypt, pack, unpack, VOLUMES, validate_members
+from deployment.kiri_dr_archive import encrypt, decrypt, pack, unpack, VOLUMES, validate_members, failure_message, ArchiveValidationError
 
 PASSWORD = secrets.token_hex(32)
 
@@ -43,6 +43,21 @@ class ArchiveTests(unittest.TestCase):
             (source / "app-db/postmaster.pid").write_text("123")
             with self.assertRaises(ValueError):
                 pack(source, b"synthetic", {})
+
+    def test_failure_diagnostics_do_not_expose_archive_data(self):
+        secret_marker = secrets.token_hex(32)
+        cases = [
+            (InvalidTag(secret_marker), "authentication failed"),
+            (PermissionError(13, secret_marker, secret_marker), "errno 13"),
+            (tarfile.ReadError(secret_marker), "archive format"),
+            (ValueError(secret_marker), "ValueError"),
+            (ArchiveValidationError("Archive size limit"), "Archive size limit"),
+        ]
+        for exc, expected in cases:
+            with self.subTest(kind=type(exc).__name__):
+                report = failure_message(exc)
+                self.assertIn(expected, report)
+                self.assertNotIn(secret_marker, report)
 
     def test_reject_unsafe_archive_entries(self):
         for name, target in (("../escape", None), ("app-db/bad", "../../outside"),
