@@ -2,7 +2,7 @@
 import json
 import os
 import sys
-import urllib.request
+import http.client
 from pathlib import Path
 
 TENANTS = ("11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222")
@@ -176,8 +176,20 @@ def metadata():
 
 def jwks():
     metadata = json.loads((SECRETS / "metadata.json").read_text())
-    with urllib.request.urlopen("http://127.0.0.1:8080/realms/beadit/protocol/openid-connect/certs", timeout=5) as response:
-        restored = json.load(response)
+    # Fixed loopback socket in the restored DB's network-none namespace.
+    # No redirects, arbitrary URL schemes, proxy, or external network.
+    connection = http.client.HTTPConnection("127.0.0.1", 8080, timeout=5)
+    try:
+        connection.request("GET", "/realms/beadit/protocol/openid-connect/certs")
+        response = connection.getresponse()
+        if response.status != 200:
+            raise ValueError("Restored signing endpoint not ready")
+        payload = response.read(1024 * 1024 + 1)
+        if len(payload) > 1024 * 1024:
+            raise ValueError("Restored signing response too large")
+        restored = json.loads(payload)
+    finally:
+        connection.close()
     def canonical(value):
         return sorted(value["keys"], key=lambda item: item["kid"])
     assert canonical(restored) == canonical(metadata["jwks"])
