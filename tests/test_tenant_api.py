@@ -183,6 +183,22 @@ def test_project_list_requires_an_authorized_role(actor_context):
     assert response.status_code == 403
 
 
+def test_project_creation_rejects_viewer_without_audit_or_write(actor_context):
+    client, current = actor_context
+    tenant = current["actor"].tenant_id
+    current["actor"] = Actor(
+        subject="synthetic-viewer",
+        tenant_id=tenant,
+        roles=frozenset({"viewer"}),
+        actor_type="human",
+    )
+    response = client.post("/api/v1/projects", json={"name": "Denied synthetic project"})
+    assert response.status_code == 403
+    with ADMIN_ENGINE.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM projects WHERE tenant_id=:tenant"), {"tenant": tenant}).scalar_one() == 0
+        assert connection.execute(text("SELECT count(*) FROM audit_events WHERE tenant_id=:tenant AND action='project.created'"), {"tenant": tenant}).scalar_one() == 0
+
+
 def test_project_creation_is_tenant_scoped_and_audited(actor_context):
     client, current = actor_context
 
