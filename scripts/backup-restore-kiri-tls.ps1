@@ -222,7 +222,7 @@ try {
     $wire | & docker --context kiri @containerArgs
     if ($LASTEXITCODE -ne 0) { throw 'Encrypted backup creation failed.' }
     Remove-Variable wire -ErrorAction SilentlyContinue
-    Invoke-KiriDocker @('cp',"${backupName}:/tmp/kiri-recovery.enc",$artifact) | Out-Null
+    Invoke-KiriDocker @('cp',"${backupName}:/kiri-recovery.enc",$artifact) | Out-Null
     if ((Get-Item -LiteralPath $artifact).Length -lt 100) { throw 'Encrypted backup artifact missing or incomplete.' }
     $sha = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash
     $backupComplete = $true
@@ -275,7 +275,7 @@ try {
     $createArgs += @('--entrypoint','python',$certImage,'-u','-c',(Runner $archiveHelper))
     Invoke-KiriDocker $createArgs | Out-Null
     $containers.Add($restoreName)
-    Invoke-KiriDocker @('cp',$artifact,"${restoreName}:/tmp/kiri-recovery.enc") | Out-Null
+    Invoke-KiriDocker @('cp',$artifact,"${restoreName}:/kiri-recovery.enc") | Out-Null
     $wire = @{mode='restore';password=$password} | ConvertTo-Json -Compress
     $wire | & docker --context kiri start -ai $restoreName
     if ($LASTEXITCODE -ne 0 -or (Inspect $restoreName '{{.State.ExitCode}}') -ne '0') { throw 'Archive restore failed.' }
