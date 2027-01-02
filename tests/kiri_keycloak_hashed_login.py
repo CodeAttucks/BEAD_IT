@@ -24,6 +24,10 @@ IMAGE = "quay.io/keycloak/keycloak:26.4.7"
 CALLBACK = "http://localhost:3000/pilot"
 
 
+class ValidationError(Exception):
+    """Fixed diagnostic messages only; never include response or credentials."""
+
+
 class LoginForm(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -44,7 +48,7 @@ class LocalRedirect(HTTPRedirectHandler):
         if newurl.startswith(CALLBACK + "?"):
             return None
         if f"{target.scheme}://{target.netloc}" != self.origin:
-            raise ValueError("Unexpected external redirect")
+            raise ValidationError("Unexpected external redirect")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -70,11 +74,11 @@ def authorization(origin, username, credential, expected_tenant=None):
         form = LoginForm()
         form.feed(response.read(2 * 1024 * 1024).decode("utf-8"))
     if not form.action:
-        raise ValueError("No login form")
+        raise ValidationError("No login form")
     action = urljoin(origin, form.action)
     target = urlsplit(action)
     if f"{target.scheme}://{target.netloc}" != origin:
-        raise ValueError("Unexpected login form origin")
+        raise ValidationError("Unexpected login form origin")
     request = Request(action, urlencode({"username": username, "password": credential,
                                          "credentialId": ""}).encode("ascii"), method="POST")
     code = None
@@ -82,28 +86,28 @@ def authorization(origin, username, credential, expected_tenant=None):
         with browser.open(request, timeout=15) as response:
             # Failed login returns a form, never a successful callback.
             if expected_tenant is not None:
-                raise ValueError("Valid credentials did not produce an authorization code")
+                raise ValidationError("Valid credentials did not produce an authorization code")
             if response.status not in (200, 401):
-                raise ValueError("Unexpected rejected-login response")
+                raise ValidationError("Unexpected rejected-login response")
     except HTTPError as response:
         if response.code in (302, 303):
             location = response.headers.get("Location", "")
             if not location.startswith(CALLBACK + "?"):
-                raise ValueError("Unexpected callback")
+                raise ValidationError("Unexpected callback")
             params = parse_qs(urlsplit(location).query)
             if params.get("state") != [state]:
-                raise ValueError("Unexpected callback state")
+                raise ValidationError("Unexpected callback state")
             code = params.get("code", [None])[0]
         elif expected_tenant is None and response.code in (400, 401):
             pass
         else:
-            raise ValueError("Login request failed") from None
+            raise ValidationError("Login request failed") from None
     if expected_tenant is None:
         if code is not None:
-            raise ValueError("Wrong credential accepted")
+            raise ValidationError("Wrong credential accepted")
         return
     if not code:
-        raise ValueError("Missing authorization code")
+        raise ValidationError("Missing authorization code")
     token_request = Request(origin + "/realms/beadit/protocol/openid-connect/token",
                             urlencode({"grant_type": "authorization_code", "client_id": "beadit-pilot",
                                        "redirect_uri": CALLBACK, "code": code,
@@ -114,15 +118,22 @@ def authorization(origin, username, credential, expected_tenant=None):
     # Inspect only tenant/role claims for this login regression; do not log it.
     body = token.split(".")[1]
     claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
-    if (claims.get("tenant_id") != expected_tenant or claims.get("actor_type") != "human"
-            or "program_manager" not in claims.get("realm_access", {}).get("roles", [])
-            or "beadit-api" not in claims.get("aud", [])):
-        raise ValueError("Imported user's claims did not match")
+    if claims.get("tenant_id") != expected_tenant:
+        raise ValidationError("Imported tenant claim did not match")
+    if claims.get("actor_type") != "human":
+        raise ValidationError("Imported actor claim did not match")
+    if "program_manager" not in claims.get("realm_access", {}).get("roles", []):
+        raise ValidationError("Imported program manager role missing")
+    audience = claims.get("aud", [])
+    if isinstance(audience, str):
+        audience = [audience]
+    if "beadit-api" not in audience:
+        raise ValidationError("Imported API audience missing")
 
 
 def main():
     if os.environ.get("GITHUB_ACTIONS") != "true":
-        raise ValueError("CI-only test")
+        raise ValidationError("CI-only test")
     name = "beadit-hashed-realm-ci-" + secrets.token_hex(6)
     generated = [secrets.token_hex(32), secrets.token_hex(32)]
     created = False
@@ -144,7 +155,7 @@ def main():
             published = subprocess.check_output(["docker", "port", name, "8080/tcp"], text=True).strip()
             host, port = published.split(":")
             if host != "127.0.0.1" or not port.isdigit():
-                raise ValueError("Unexpected non-loopback CI binding")
+                raise ValidationError("Unexpected non-loopback CI binding")
             origin = "http://" + published
             deadline = time.monotonic() + 180
             while time.monotonic() < deadline:
@@ -155,7 +166,7 @@ def main():
                 except (URLError, TimeoutError, OSError):
                     time.sleep(2)
             else:
-                raise ValueError("Fresh Keycloak did not become ready")
+                raise ValidationError("Fresh Keycloak did not become ready")
             print("PASS: disposable hashed realm imported")
             authorization(origin, "pilot-1", secrets.token_hex(32))
             print("PASS: incorrect password rejected")
@@ -171,6 +182,10 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except ValidationError as exc:
+        # Only fixed, test-defined diagnostic messages.
+        print("FAIL: fresh Keycloak hashed realm validation: " + str(exc))
+        raise SystemExit(1) from None
     except Exception as exc:
         # Only exception class, never token/password or request URL.
         print("FAIL: fresh Keycloak hashed realm validation: " + type(exc).__name__)
