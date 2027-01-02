@@ -139,6 +139,15 @@ jobs:
             -v "$PWD/infra/kiri-tls/Caddyfile:/etc/caddy/Caddyfile:ro" \
             caddy:2.11.7-alpine caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 
+      - name: Parse isolated Kiri recovery PowerShell wrapper
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/backup-restore-kiri-tls.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Write-Error; exit 1 }
+
       - name: Test DuckDNS PowerShell response normalization
         run: pwsh -NoProfile -File scripts/test-kiri-duckdns-response.ps1
 

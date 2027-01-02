@@ -1,0 +1,172 @@
+"""Offline encrypted archive for the isolated synthetic Kiri TLS pilot."""
+import base64
+import io
+import json
+import os
+import posixpath
+import secrets
+import sys
+import tarfile
+from pathlib import Path, PurePosixPath
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+
+MAGIC = b"BEADIT-KIRI-DR1\0"
+VOLUMES = ("app-db", "identity-db", "realm-import", "edge-data",
+           "edge-config", "public-tls", "acme")
+MAX_ARCHIVE = 256 * 1024**2
+MAX_EXPANDED = 6 * 1024**3
+MAX_MEMBERS = 100000
+
+
+class BoundedBuffer(io.BytesIO):
+    def write(self, data):
+        if self.tell() + len(data) > MAX_ARCHIVE:
+            raise ValueError("Archive size limit")
+        return super().write(data)
+
+
+def derive(password, salt):
+    if not isinstance(password, str) or not 32 <= len(password) <= 128 or not all(
+        33 <= ord(c) <= 126 for c in password
+    ):
+        raise ValueError("Invalid recovery passphrase format")
+    return Scrypt(salt=salt, length=32, n=2**17, r=8, p=1).derive(password.encode("ascii"))
+
+
+def encrypt(data, password):
+    if len(data) > MAX_ARCHIVE:
+        raise ValueError("Archive size limit")
+    salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
+    header = MAGIC + salt + nonce
+    return header + AESGCM(derive(password, salt)).encrypt(nonce, data, header)
+
+
+def decrypt(data, password):
+    size = len(MAGIC) + 28
+    if not data.startswith(MAGIC) or not size + 16 <= len(data) <= MAX_ARCHIVE + size + 16:
+        raise ValueError("Invalid archive header or size")
+    salt = data[len(MAGIC):len(MAGIC)+16]
+    nonce = data[len(MAGIC)+16:size]
+    return AESGCM(derive(password, salt)).decrypt(nonce, data[size:], data[:size])
+
+
+def validate_members(members):
+    roots = set(VOLUMES) | {"secrets"}
+    seen = set()
+    total = 0
+    if len(members) > MAX_MEMBERS:
+        raise ValueError("Too many archive entries")
+    for member in members:
+        path = PurePosixPath(member.name)
+        parts = path.parts
+        if (not parts or path.is_absolute() or ".." in parts
+                or parts[0] not in roots or member.name in seen):
+            raise ValueError("Unsafe archive entry")
+        seen.add(member.name)
+        total += member.size
+        if total > MAX_EXPANDED:
+            raise ValueError("Archive expansion limit")
+        if len(parts) == 1 and not member.isdir():
+            raise ValueError("Invalid volume root")
+        if not (member.isdir() or member.isreg() or member.issym() or member.islnk()):
+            raise ValueError("Unsupported archive entry")
+        if member.issym() or member.islnk():
+            target = member.linkname
+            if posixpath.isabs(target):
+                raise ValueError("Absolute link")
+            base = posixpath.dirname(member.name) if member.issym() else ""
+            normalized = posixpath.normpath(posixpath.join(base, target))
+            if normalized.split("/")[0] != parts[0]:
+                raise ValueError("Cross-volume or escaping link")
+        if parts[0] == "secrets" and member.name not in (
+            "secrets", "secrets/deployment.env", "secrets/metadata.json"
+        ):
+            raise ValueError("Unexpected secrets entry")
+    if not roots.issubset(seen) or not {
+        "secrets/deployment.env", "secrets/metadata.json",
+        "app-db/PG_VERSION", "identity-db/PG_VERSION",
+        "public-tls/fullchain.pem", "public-tls/privkey.pem",
+    }.issubset(seen):
+        raise ValueError("Required archive contents missing")
+
+
+def add_bytes(archive, name, value):
+    member = tarfile.TarInfo(name)
+    member.mode = 0o600
+    member.size = len(value)
+    archive.addfile(member, io.BytesIO(value))
+
+
+def pack(source, env_bytes, metadata):
+    buffer = BoundedBuffer()
+    with tarfile.open(fileobj=buffer, mode="w:gz", dereference=False) as archive:
+        for name in VOLUMES:
+            root = source / name
+            if not root.is_dir():
+                raise ValueError("Missing source volume")
+            if name in ("app-db", "identity-db"):
+                if (root / "PG_VERSION").read_text().strip() != "16" or (root / "postmaster.pid").exists():
+                    raise ValueError("Expected stopped PostgreSQL 16 database")
+            archive.add(root, arcname=name)
+        directory = tarfile.TarInfo("secrets")
+        directory.type = tarfile.DIRTYPE
+        directory.mode = 0o700
+        archive.addfile(directory)
+        add_bytes(archive, "secrets/deployment.env", env_bytes)
+        add_bytes(archive, "secrets/metadata.json", json.dumps(metadata).encode())
+    result = buffer.getvalue()
+    with tarfile.open(fileobj=io.BytesIO(result), mode="r:gz") as archive:
+        validate_members(archive.getmembers())
+    return result
+
+
+def unpack(data, target):
+    for name in (*VOLUMES, "secrets"):
+        root = target / name
+        if not root.is_dir() or any(root.iterdir()):
+            raise ValueError("Restore requires fresh empty volumes")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+        members = archive.getmembers()
+        validate_members(members)
+        archive.extractall(target, members=members, filter="tar")
+    # Do not allow the credentials or serving private key to gain permissions.
+    for name in ("secrets/deployment.env", "secrets/metadata.json", "public-tls/privkey.pem"):
+        if (target / name).stat().st_mode & 0o077:
+            raise ValueError("Insecure restored secret permissions")
+
+
+def main():
+    request = json.load(sys.stdin)
+    password = request["password"]
+    artifact = Path("/tmp/kiri-recovery.enc")
+    if request["mode"] == "backup":
+        archive = pack(Path("/snapshot"), base64.b64decode(request["env"], validate=True),
+                       request["metadata"])
+        encrypted = encrypt(archive, password)
+        # Match the authenticated encryption round trip before writing.
+        if decrypt(encrypted, password) != archive:
+            raise ValueError("Encryption roundtrip failed")
+        fd = os.open(artifact, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as output:
+            output.write(encrypted)
+        print("PASS: authenticated encrypted snapshot created")
+    elif request["mode"] == "restore":
+        if artifact.stat().st_size > MAX_ARCHIVE + 128:
+            raise ValueError("Archive size limit")
+        # Authenticate every byte before unpacking any secrets.
+        data = decrypt(artifact.read_bytes(), password)
+        unpack(data, Path("/restore"))
+        print("PASS: archive authenticated and restored into fresh volumes")
+    else:
+        raise ValueError("Unknown operation")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        # No path, payload, key or underlying exception in logs.
+        print("FAIL: isolated archive operation did not complete", file=sys.stderr)
+        sys.exit(1)
