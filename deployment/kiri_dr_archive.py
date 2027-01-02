@@ -9,6 +9,7 @@ import sys
 import tarfile
 from pathlib import Path, PurePosixPath
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
@@ -20,10 +21,14 @@ MAX_EXPANDED = 6 * 1024**3
 MAX_MEMBERS = 100000
 
 
+class ArchiveValidationError(ValueError):
+    """Fixed messages only; never include member names or archive data."""
+
+
 class BoundedBuffer(io.BytesIO):
     def write(self, data):
         if self.tell() + len(data) > MAX_ARCHIVE:
-            raise ValueError("Archive size limit")
+            raise ArchiveValidationError("Archive size limit")
         return super().write(data)
 
 
@@ -31,13 +36,13 @@ def derive(password, salt):
     if not isinstance(password, str) or not 32 <= len(password) <= 128 or not all(
         33 <= ord(c) <= 126 for c in password
     ):
-        raise ValueError("Invalid recovery passphrase format")
+        raise ArchiveValidationError("Invalid recovery passphrase format")
     return Scrypt(salt=salt, length=32, n=2**17, r=8, p=1).derive(password.encode("ascii"))
 
 
 def encrypt(data, password):
     if len(data) > MAX_ARCHIVE:
-        raise ValueError("Archive size limit")
+        raise ArchiveValidationError("Archive size limit")
     salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
     header = MAGIC + salt + nonce
     return header + AESGCM(derive(password, salt)).encrypt(nonce, data, header)
@@ -46,7 +51,7 @@ def encrypt(data, password):
 def decrypt(data, password):
     size = len(MAGIC) + 28
     if not data.startswith(MAGIC) or not size + 16 <= len(data) <= MAX_ARCHIVE + size + 16:
-        raise ValueError("Invalid archive header or size")
+        raise ArchiveValidationError("Invalid archive header or size")
     salt = data[len(MAGIC):len(MAGIC)+16]
     nonce = data[len(MAGIC)+16:size]
     return AESGCM(derive(password, salt)).decrypt(nonce, data[size:], data[:size])
@@ -57,39 +62,39 @@ def validate_members(members):
     seen = set()
     total = 0
     if len(members) > MAX_MEMBERS:
-        raise ValueError("Too many archive entries")
+        raise ArchiveValidationError("Too many archive entries")
     for member in members:
         path = PurePosixPath(member.name)
         parts = path.parts
         if (not parts or path.is_absolute() or ".." in parts
                 or parts[0] not in roots or member.name in seen):
-            raise ValueError("Unsafe archive entry")
+            raise ArchiveValidationError("Unsafe archive entry")
         seen.add(member.name)
         total += member.size
         if total > MAX_EXPANDED:
-            raise ValueError("Archive expansion limit")
+            raise ArchiveValidationError("Archive expansion limit")
         if len(parts) == 1 and not member.isdir():
-            raise ValueError("Invalid volume root")
+            raise ArchiveValidationError("Invalid volume root")
         if not (member.isdir() or member.isreg() or member.issym() or member.islnk()):
-            raise ValueError("Unsupported archive entry")
+            raise ArchiveValidationError("Unsupported archive entry")
         if member.issym() or member.islnk():
             target = member.linkname
             if posixpath.isabs(target):
-                raise ValueError("Absolute link")
+                raise ArchiveValidationError("Absolute link")
             base = posixpath.dirname(member.name) if member.issym() else ""
             normalized = posixpath.normpath(posixpath.join(base, target))
             if normalized.split("/")[0] != parts[0]:
-                raise ValueError("Cross-volume or escaping link")
+                raise ArchiveValidationError("Cross-volume or escaping link")
         if parts[0] == "secrets" and member.name not in (
             "secrets", "secrets/deployment.env", "secrets/metadata.json"
         ):
-            raise ValueError("Unexpected secrets entry")
+            raise ArchiveValidationError("Unexpected secrets entry")
     if not roots.issubset(seen) or not {
         "secrets/deployment.env", "secrets/metadata.json",
         "app-db/PG_VERSION", "identity-db/PG_VERSION",
         "public-tls/fullchain.pem", "public-tls/privkey.pem",
     }.issubset(seen):
-        raise ValueError("Required archive contents missing")
+        raise ArchiveValidationError("Required archive contents missing")
 
 
 def add_bytes(archive, name, value):
@@ -105,10 +110,10 @@ def pack(source, env_bytes, metadata):
         for name in VOLUMES:
             root = source / name
             if not root.is_dir():
-                raise ValueError("Missing source volume")
+                raise ArchiveValidationError("Missing source volume")
             if name in ("app-db", "identity-db"):
                 if (root / "PG_VERSION").read_text().strip() != "16" or (root / "postmaster.pid").exists():
-                    raise ValueError("Expected stopped PostgreSQL 16 database")
+                    raise ArchiveValidationError("Expected stopped PostgreSQL 16 database")
             archive.add(root, arcname=name)
         directory = tarfile.TarInfo("secrets")
         directory.type = tarfile.DIRTYPE
@@ -140,14 +145,14 @@ def unpack(data, target):
     for name in (*VOLUMES, "secrets"):
         root = target / name
         if not root.is_dir() or any(root.iterdir()):
-            raise ValueError("Restore requires fresh empty volumes")
+            raise ArchiveValidationError("Restore requires fresh empty volumes")
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
         archive.extractall(target, members=validated_members(archive),
                            filter=restore_filter, numeric_owner=True)
     # Do not allow the credentials or serving private key to gain permissions.
     for name in ("secrets/deployment.env", "secrets/metadata.json", "public-tls/privkey.pem"):
         if (target / name).stat().st_mode & 0o077:
-            raise ValueError("Insecure restored secret permissions")
+            raise ArchiveValidationError("Insecure restored secret permissions")
 
 
 def main():
@@ -160,26 +165,43 @@ def main():
         encrypted = encrypt(archive, password)
         # Match the authenticated encryption round trip before writing.
         if decrypt(encrypted, password) != archive:
-            raise ValueError("Encryption roundtrip failed")
+            raise ArchiveValidationError("Encryption roundtrip failed")
         fd = os.open(artifact, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "wb") as output:
             output.write(encrypted)
         print("PASS: authenticated encrypted snapshot created")
     elif request["mode"] == "restore":
         if artifact.stat().st_size > MAX_ARCHIVE + 128:
-            raise ValueError("Archive size limit")
+            raise ArchiveValidationError("Archive size limit")
         # Authenticate every byte before unpacking any secrets.
         data = decrypt(artifact.read_bytes(), password)
+        print("PASS: encrypted archive authentication", flush=True)
         unpack(data, Path("/restore"))
         print("PASS: archive authenticated and restored into fresh volumes")
     else:
-        raise ValueError("Unknown operation")
+        raise ArchiveValidationError("Unknown operation")
+
+
+def failure_message(exc):
+    """Summarize a failed stage without printing raw exceptions or paths."""
+    if isinstance(exc, InvalidTag):
+        return "archive authentication failed (incorrect passphrase or altered archive)"
+    if isinstance(exc, ArchiveValidationError):
+        # All messages are fixed strings defined here, never archive contents.
+        return "archive validation: " + str(exc)
+    if isinstance(exc, tarfile.FilterError):
+        return "archive extraction policy: " + type(exc).__name__
+    if isinstance(exc, (tarfile.TarError, EOFError)):
+        return "archive format: " + type(exc).__name__
+    if isinstance(exc, OSError):
+        return "archive filesystem operation: " + type(exc).__name__ + " (errno " + str(exc.errno) + ")"
+    # Only exception type; no path, payload, key, or underlying message.
+    return "isolated archive operation: " + type(exc).__name__
 
 
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        # No path, payload, key or underlying exception in logs.
-        print("FAIL: isolated archive operation did not complete", file=sys.stderr)
+    except Exception as exc:
+        print("FAIL: " + failure_message(exc), file=sys.stderr)
         sys.exit(1)
