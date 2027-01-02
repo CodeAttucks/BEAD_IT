@@ -261,7 +261,9 @@ try {
     # Keycloak shares only the restored DB's network-none namespace. No ingress,
     # original networks, realm import, admin bootstrap, or worker is used.
     $keycloakRestore = "$prefix-keycloak"
-    $startIdentity = 'set -eu; . /recovery/secrets/deployment.env; export KC_DB=postgres KC_DB_URL=jdbc:postgresql://127.0.0.1:5432/keycloak KC_DB_USERNAME=keycloak_app KC_DB_PASSWORD=$IDENTITY_DB_PASSWORD KC_HTTP_ENABLED=true KC_HOSTNAME=https://$PILOT_PUBLIC_HOST:9443; exec /opt/keycloak/bin/kc.sh start'
+    # Parse only two expected lines, never source the dotenv as shell code.
+    # Bash removes Windows CRLF explicitly. Values are strictly validated.
+    $startIdentity = 'set -eu; pw=; pilotname=; while IFS= read -r line || [[ -n $line ]]; do case $line in IDENTITY_DB_PASSWORD=*) pw=${line#*=}; pw=${pw%$''\r''};; PILOT_PUBLIC_HOST=*) pilotname=${line#*=}; pilotname=${pilotname%$''\r''};; esac; done < /recovery/secrets/deployment.env; [[ $pw =~ ^[0-9a-f]{64}$ ]] && [[ $pilotname =~ ^[a-z0-9][a-z0-9-]*\.duckdns\.org$ ]] || exit 1; export KC_DB=postgres KC_DB_URL=jdbc:postgresql://127.0.0.1:5432/keycloak KC_DB_USERNAME=keycloak_app KC_DB_PASSWORD=$pw KC_HTTP_ENABLED=true KC_HOSTNAME=https://$pilotname:9443; exec /opt/keycloak/bin/kc.sh start'
     $identityRun = @('run','-d','--name',$keycloakRestore,'--pull','never','--network',"container:$idRestore",'--user','0:0') +
        $secretMount + @('--entrypoint','/bin/bash',$images.identity,'-c',$startIdentity)
     Invoke-KiriDocker $identityRun | Out-Null
