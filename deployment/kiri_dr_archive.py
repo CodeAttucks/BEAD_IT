@@ -122,15 +122,28 @@ def pack(source, env_bytes, metadata):
     return result
 
 
+def validated_members(archive):
+    # Fail closed on the complete authenticated member list before extraction.
+    members = archive.getmembers()
+    validate_members(members)
+    return members
+
+
+def restore_filter(member, path):
+    # Apply data-filter path/link/type checks, then retain tar-filter ownership
+    # and safe mode bits required for physical PostgreSQL volume restoration.
+    tarfile.data_filter(member, path)
+    return tarfile.tar_filter(member, path)
+
+
 def unpack(data, target):
     for name in (*VOLUMES, "secrets"):
         root = target / name
         if not root.is_dir() or any(root.iterdir()):
             raise ValueError("Restore requires fresh empty volumes")
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        members = archive.getmembers()
-        validate_members(members)
-        archive.extractall(target, members=members, filter="tar")
+        archive.extractall(target, members=validated_members(archive),
+                           filter=restore_filter, numeric_owner=True)
     # Do not allow the credentials or serving private key to gain permissions.
     for name in ("secrets/deployment.env", "secrets/metadata.json", "public-tls/privkey.pem"):
         if (target / name).stat().st_mode & 0o077:
@@ -140,7 +153,7 @@ def unpack(data, target):
 def main():
     request = json.load(sys.stdin)
     password = request["password"]
-    artifact = Path("/tmp/kiri-recovery.enc")
+    artifact = Path("/kiri-recovery.enc")
     if request["mode"] == "backup":
         archive = pack(Path("/snapshot"), base64.b64decode(request["env"], validate=True),
                        request["metadata"])
