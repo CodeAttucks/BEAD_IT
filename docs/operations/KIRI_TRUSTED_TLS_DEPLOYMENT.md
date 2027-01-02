@@ -196,9 +196,13 @@ unsupported paths rejected. Test through the actual browser without
 certificate warnings: sign in Pilot-1, sign out through Keycloak, sign in
 Pilot-2 in the same browser, switch back, confirm identity indicator and
 tenant boundary; old session cookie must fail. Test exact registered callback,
-invalid state, PKCE, Secure HttpOnly cookie, expiry and logout. Use fresh
-approved synthetic projects created through authenticated API operations;
-the dashboard project listing is intentionally read-only at the proxy.
+invalid state, PKCE, Secure HttpOnly cookie, expiry and logout. Use the signed-in Project workspace to load tenant-scoped projects and create a
+fresh synthetic project by name. Generic `/projects` proxy access remains
+read-only; the dedicated name-only `create-project` action forwards to the
+existing API authorization and audit path. The client cannot supply a tenant,
+project UUID, portfolio, program, or arbitrary API path for creation. Verify
+viewer denial and cross-tenant access separately. Do not recreate a project
+just because a network response failed: load the list first.
 Never import legacy pilot data or encryption keys for this test.
 
 Record sanitized certificate issuer, SAN, expiry, fingerprint, HTTP outcomes,
